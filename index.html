@@ -32,11 +32,190 @@
       display: block;
       touch-action: none;
     }
+    #rotate-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      background: rgba(8, 18, 38, 0.94);
+      color: #ffffff;
+      text-align: center;
+      touch-action: none;
+    }
+    .rotate-phone-stage {
+      width: 96px;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+    .rotate-phone {
+      position: relative;
+      width: 44px;
+      height: 74px;
+      border: 3px solid #ffffff;
+      border-radius: 10px;
+      box-shadow: 0 0 18px rgba(72, 184, 255, 0.35);
+      animation: rotateToLandscape 2.2s ease-in-out infinite;
+    }
+    .rotate-phone::before {
+      content: "";
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      width: 14px;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.75);
+      transform: translateX(-50%);
+    }
+    .rotate-phone::after {
+      content: "";
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.85);
+      transform: translateX(-50%);
+    }
+    @keyframes rotateToLandscape {
+      0%, 15% {
+        transform: rotate(0deg);
+      }
+      45%, 75% {
+        transform: rotate(-90deg);
+      }
+      92%, 100% {
+        transform: rotate(0deg);
+      }
+    }
+    .rotate-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 1px;
+      line-height: 1.3;
+    }
+    .rotate-subtitle {
+      font-size: 14px;
+      font-weight: 400;
+      color: rgba(214, 232, 255, 0.85);
+      line-height: 1.5;
+    }
   </style>
   <script src="vendor/storage.js" crossorigin="anonymous"></script><script src="vendor/phaser.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
   <div id="game-container"></div>
+  <div id="rotate-overlay" role="dialog" aria-live="polite" aria-label="请横屏游玩">
+    <div class="rotate-phone-stage" aria-hidden="true">
+      <div class="rotate-phone"></div>
+    </div>
+    <div class="rotate-title">请横屏游玩</div>
+    <div class="rotate-subtitle">横屏看得更远，不容易掉坑</div>
+  </div>
   <script src="dist/bundle.js"></script>
+  <script>
+    (function () {
+      var overlay = document.getElementById('rotate-overlay');
+      if (!overlay) return;
+
+      var autoLandscapeAttempted = false;
+      var pausedByOverlay = false;
+      var pageLoaded = document.readyState === 'complete';
+
+      function isTouchDevice() {
+        try {
+          if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+            return true;
+          }
+        } catch (e) {}
+        return 'ontouchstart' in window;
+      }
+
+      function tryLockLandscape() {
+        try {
+          if (screen && screen.orientation && typeof screen.orientation.lock === 'function') {
+            var lockRes = screen.orientation.lock('landscape');
+            if (lockRes && typeof lockRes.catch === 'function') {
+              lockRes.catch(function () {});
+            }
+          }
+        } catch (e) {}
+      }
+
+      function handleFirstPointerDown() {
+        if (autoLandscapeAttempted) return;
+        autoLandscapeAttempted = true;
+        if (!isTouchDevice()) return;
+        try {
+          var root = document.documentElement;
+          if (!root) return;
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            tryLockLandscape();
+            return;
+          }
+          var reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
+          if (typeof reqFs !== 'function') return;
+          var fsRes = reqFs.call(root);
+          if (fsRes && typeof fsRes.then === 'function') {
+            fsRes.then(function () {
+              tryLockLandscape();
+            }).catch(function () {});
+          } else {
+            tryLockLandscape();
+          }
+        } catch (e) {}
+      }
+
+      function updateOrientationOverlay() {
+        var shouldShow = isTouchDevice() && window.innerHeight > window.innerWidth;
+        if (shouldShow) {
+          overlay.style.display = 'flex';
+          if (!pausedByOverlay && pageLoaded && window.game && typeof window.game.pause === 'function') {
+            try {
+              window.game.pause();
+              pausedByOverlay = true;
+            } catch (e) {}
+          }
+        } else {
+          overlay.style.display = 'none';
+          if (pausedByOverlay && window.game && typeof window.game.resume === 'function') {
+            try {
+              window.game.resume();
+              pausedByOverlay = false;
+            } catch (e) {}
+          }
+        }
+      }
+
+      if (isTouchDevice()) {
+        window.addEventListener('pointerdown', handleFirstPointerDown, { once: true, passive: true, capture: true });
+      }
+
+      window.addEventListener('resize', updateOrientationOverlay);
+      window.addEventListener('orientationchange', function () {
+        updateOrientationOverlay();
+        setTimeout(updateOrientationOverlay, 150);
+      });
+
+      if (!pageLoaded) {
+        window.addEventListener('load', function () {
+          pageLoaded = true;
+          updateOrientationOverlay();
+        });
+      }
+
+      updateOrientationOverlay();
+    })();
+  </script>
 </body>
 </html>

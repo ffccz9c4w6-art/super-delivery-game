@@ -9,16 +9,18 @@
     },
     "src/platform.ts": (exports, module, __require) => {
 const memoryFallback = new Map();
+const POINTS_STORAGE_KEY = 'super_delivery_points_v1';
 async function saveValue(key, value) {
+    memoryFallback.set(key, value);
     try {
         if (window.pillowfort?.storage?.set) {
             await window.pillowfort.storage.set(key, value);
             return;
         }
-        window.localStorage.setItem(key, value);
-    } catch  {
-        memoryFallback.set(key, value);
-    }
+        if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(key, value);
+        }
+    } catch  {}
 }
 async function loadValue(key) {
     try {
@@ -27,12 +29,30 @@ async function loadValue(key) {
                 Promise.resolve(window.pillowfort.storage.get(key)),
                 new Promise((resolve)=>setTimeout(()=>resolve(null), 400))
             ]);
-            return res ?? null;
+            if (res !== null && res !== undefined) {
+                return String(res);
+            }
+            return memoryFallback.get(key) ?? null;
         }
-        return window.localStorage.getItem(key);
+        if (typeof window !== 'undefined' && window.localStorage) {
+            const local = window.localStorage.getItem(key);
+            if (local !== null) return local;
+        }
+        return memoryFallback.get(key) ?? null;
     } catch  {
         return memoryFallback.get(key) ?? null;
     }
+}
+async function savePoints(points) {
+    const safe = Math.max(0, Math.floor(Number.isFinite(points) ? points : 0));
+    await saveValue(POINTS_STORAGE_KEY, String(safe));
+}
+async function loadPoints() {
+    const raw = await loadValue(POINTS_STORAGE_KEY);
+    if (raw === null) return 0;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 0) return 0;
+    return Math.floor(parsed);
 }
 function vibrate(ms) {
     try {
@@ -42,13 +62,20 @@ function vibrate(ms) {
     } catch  {}
 }
 
+exports.saveValue = saveValue;
+exports.loadValue = loadValue;
+exports.savePoints = savePoints;
+exports.loadPoints = loadPoints;
+exports.vibrate = vibrate;
+exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
+
 //# sourceURL=src/platform.ts
-    exports.saveValue = saveValue;
-    exports.loadValue = loadValue;
-    exports.vibrate = vibrate;
     },
     "src/stateBridge.ts": (exports, module, __require) => {
-const { GameScreen, GameStateSnapshot } = __require("src/types.ts");
+const { loadPoints, savePoints } = __require("src/platform.ts");
+const { BgmTrack, GameScreen, GameStateSnapshot } = __require("src/types.ts");
+const INITIAL_LIVES = 3;
+const CONTINUE_POINTS_COST = 150;
 const sharedGameState = {
     screen: 'title',
     levelIndex: 0,
@@ -56,9 +83,15 @@ const sharedGameState = {
     totalLevels: 3,
     levelName: '青青草地',
     score: 0,
-    lives: 3,
+    points: 0,
+    coins: 0,
+    lives: INITIAL_LIVES,
     elapsedSeconds: 0,
     muted: false,
+    audio: {
+        bgm: null,
+        muted: false
+    },
     player: {
         x: 0,
         y: 0,
@@ -74,7 +107,8 @@ const sharedGameState = {
         isDashing: false,
         dashCooldown: 0,
         hp: 3,
-        maxHp: 3
+        maxHp: 3,
+        lives: INITIAL_LIVES
     },
     boss: {
         active: false,
@@ -87,6 +121,80 @@ const sharedGameState = {
         y: 0
     }
 };
+const pointsListeners = new Set();
+let pointsHydrated = false;
+let pointsInitPromise = null;
+let preHydrationDelta = 0;
+function notifyPointsListeners() {
+    const current = sharedGameState.points;
+    for (const fn of pointsListeners){
+        try {
+            fn(current);
+        } catch  {}
+    }
+}
+function onPointsChanged(listener) {
+    pointsListeners.add(listener);
+    return ()=>{
+        pointsListeners.delete(listener);
+    };
+}
+function initPersistentPoints() {
+    if (pointsHydrated) {
+        return Promise.resolve(sharedGameState.points);
+    }
+    if (!pointsInitPromise) {
+        pointsInitPromise = loadPoints().then((stored)=>{
+            pointsHydrated = true;
+            const merged = Math.max(0, Math.floor(stored) + preHydrationDelta);
+            preHydrationDelta = 0;
+            sharedGameState.points = merged;
+            if (merged !== stored) {
+                void savePoints(merged);
+            }
+            notifyPointsListeners();
+            return merged;
+        }).catch(()=>{
+            pointsHydrated = true;
+            return sharedGameState.points;
+        });
+    }
+    return pointsInitPromise;
+}
+function getPersistentPoints() {
+    return sharedGameState.points;
+}
+function addPersistentPoints(delta) {
+    const step = Math.trunc(Number.isFinite(delta) ? delta : 0);
+    if (!pointsHydrated) {
+        preHydrationDelta += step;
+    }
+    const next = Math.max(0, sharedGameState.points + step);
+    sharedGameState.points = next;
+    void savePoints(next);
+    notifyPointsListeners();
+    return next;
+}
+function spendPersistentPoints(cost) {
+    const safeCost = Math.max(0, Math.floor(cost));
+    if (sharedGameState.points < safeCost) {
+        return false;
+    }
+    if (!pointsHydrated) {
+        preHydrationDelta -= safeCost;
+    }
+    sharedGameState.points -= safeCost;
+    void savePoints(sharedGameState.points);
+    notifyPointsListeners();
+    return true;
+}
+function syncAudioState(bgm, muted) {
+    sharedGameState.muted = muted;
+    sharedGameState.audio = {
+        bgm,
+        muted
+    };
+}
 function setGlobalScreen(screen) {
     sharedGameState.screen = screen;
 }
@@ -94,23 +202,525 @@ function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
 
+exports.onPointsChanged = onPointsChanged;
+exports.initPersistentPoints = initPersistentPoints;
+exports.getPersistentPoints = getPersistentPoints;
+exports.addPersistentPoints = addPersistentPoints;
+exports.spendPersistentPoints = spendPersistentPoints;
+exports.syncAudioState = syncAudioState;
+exports.setGlobalScreen = setGlobalScreen;
+exports.updateGlobalState = updateGlobalState;
+exports.INITIAL_LIVES = INITIAL_LIVES;
+exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
+exports.sharedGameState = sharedGameState;
+
 //# sourceURL=src/stateBridge.ts
-    exports.sharedGameState = sharedGameState;
-    exports.setGlobalScreen = setGlobalScreen;
-    exports.updateGlobalState = updateGlobalState;
     },
     "src/audio.ts": (exports, module, __require) => {
+const { syncAudioState } = __require("src/stateBridge.ts");
+const { BgmTrack } = __require("src/types.ts");
+const BGM_MASTER_GAIN = 0.20;
+const BGM_TRACKS = {
+    title: {
+        name: 'title',
+        bpm: 118,
+        leadType: 'triangle',
+        leadGain: 0.42,
+        leadDecay: 0.24,
+        leadFilterHz: 2600,
+        bassType: 'sine',
+        bassGain: 0.46,
+        bassDecay: 0.26,
+        kickFreqStart: 130,
+        kickFreqEnd: 46,
+        kickGain: 0.28,
+        hatGain: 0.08,
+        hatFilterHz: 4200,
+        melody: [
+            72,
+            0,
+            76,
+            79,
+            81,
+            0,
+            79,
+            0,
+            77,
+            76,
+            74,
+            0,
+            79,
+            0,
+            74,
+            0,
+            76,
+            0,
+            79,
+            84,
+            83,
+            0,
+            81,
+            79,
+            81,
+            79,
+            76,
+            74,
+            72,
+            0,
+            0,
+            0
+        ],
+        bass: [
+            48,
+            0,
+            55,
+            0,
+            57,
+            0,
+            52,
+            0,
+            53,
+            0,
+            48,
+            0,
+            55,
+            0,
+            50,
+            0,
+            48,
+            0,
+            55,
+            0,
+            57,
+            0,
+            52,
+            0,
+            53,
+            0,
+            55,
+            0,
+            48,
+            0,
+            55,
+            0
+        ],
+        drums: [
+            1,
+            0,
+            2,
+            0,
+            1,
+            2,
+            2,
+            0,
+            1,
+            0,
+            2,
+            0,
+            1,
+            2,
+            2,
+            2,
+            1,
+            0,
+            2,
+            0,
+            1,
+            2,
+            2,
+            0,
+            1,
+            0,
+            2,
+            2,
+            1,
+            0,
+            2,
+            0
+        ]
+    },
+    meadow: {
+        name: 'meadow',
+        bpm: 130,
+        leadType: 'triangle',
+        leadGain: 0.44,
+        leadDecay: 0.20,
+        leadFilterHz: 3000,
+        bassType: 'triangle',
+        bassGain: 0.40,
+        bassDecay: 0.22,
+        kickFreqStart: 140,
+        kickFreqEnd: 48,
+        kickGain: 0.30,
+        hatGain: 0.09,
+        hatFilterHz: 5000,
+        melody: [
+            79,
+            0,
+            83,
+            86,
+            83,
+            81,
+            79,
+            0,
+            76,
+            79,
+            81,
+            0,
+            83,
+            0,
+            86,
+            0,
+            84,
+            83,
+            81,
+            79,
+            76,
+            0,
+            79,
+            83,
+            81,
+            0,
+            83,
+            81,
+            78,
+            0,
+            79,
+            0
+        ],
+        bass: [
+            43,
+            0,
+            50,
+            0,
+            47,
+            0,
+            50,
+            0,
+            40,
+            0,
+            47,
+            0,
+            43,
+            0,
+            50,
+            0,
+            48,
+            0,
+            55,
+            0,
+            43,
+            0,
+            50,
+            0,
+            50,
+            0,
+            45,
+            0,
+            43,
+            0,
+            50,
+            0
+        ],
+        drums: [
+            1,
+            2,
+            2,
+            0,
+            1,
+            2,
+            2,
+            2,
+            1,
+            2,
+            2,
+            0,
+            1,
+            0,
+            3,
+            2,
+            1,
+            2,
+            2,
+            0,
+            1,
+            2,
+            2,
+            2,
+            1,
+            0,
+            2,
+            2,
+            1,
+            2,
+            2,
+            0
+        ]
+    },
+    swamp: {
+        name: 'swamp',
+        bpm: 92,
+        leadType: 'sine',
+        leadGain: 0.48,
+        leadDecay: 0.36,
+        leadFilterHz: 1500,
+        bassType: 'sine',
+        bassGain: 0.54,
+        bassDecay: 0.42,
+        kickFreqStart: 96,
+        kickFreqEnd: 36,
+        kickGain: 0.32,
+        hatGain: 0.06,
+        hatFilterHz: 2100,
+        melody: [
+            74,
+            0,
+            77,
+            0,
+            81,
+            0,
+            79,
+            77,
+            76,
+            0,
+            74,
+            0,
+            72,
+            0,
+            74,
+            0,
+            82,
+            0,
+            81,
+            79,
+            77,
+            0,
+            76,
+            0,
+            77,
+            0,
+            76,
+            73,
+            74,
+            0,
+            0,
+            0
+        ],
+        bass: [
+            38,
+            0,
+            0,
+            45,
+            38,
+            0,
+            41,
+            0,
+            46,
+            0,
+            0,
+            45,
+            43,
+            0,
+            45,
+            0,
+            38,
+            0,
+            0,
+            45,
+            43,
+            0,
+            41,
+            0,
+            46,
+            0,
+            45,
+            0,
+            38,
+            0,
+            0,
+            0
+        ],
+        drums: [
+            1,
+            0,
+            0,
+            2,
+            0,
+            0,
+            2,
+            0,
+            1,
+            0,
+            2,
+            0,
+            0,
+            2,
+            0,
+            0,
+            1,
+            0,
+            0,
+            2,
+            1,
+            0,
+            2,
+            0,
+            1,
+            0,
+            2,
+            0,
+            0,
+            0,
+            2,
+            0
+        ]
+    },
+    desert: {
+        name: 'desert',
+        bpm: 108,
+        leadType: 'triangle',
+        leadGain: 0.45,
+        leadDecay: 0.34,
+        leadFilterHz: 2100,
+        bassType: 'sine',
+        bassGain: 0.50,
+        bassDecay: 0.32,
+        kickFreqStart: 118,
+        kickFreqEnd: 44,
+        kickGain: 0.34,
+        hatGain: 0.09,
+        hatFilterHz: 3400,
+        melody: [
+            69,
+            0,
+            72,
+            74,
+            76,
+            0,
+            0,
+            79,
+            76,
+            74,
+            72,
+            0,
+            74,
+            0,
+            76,
+            0,
+            79,
+            0,
+            76,
+            74,
+            72,
+            74,
+            76,
+            0,
+            74,
+            0,
+            72,
+            69,
+            64,
+            0,
+            69,
+            0
+        ],
+        bass: [
+            45,
+            0,
+            40,
+            0,
+            45,
+            0,
+            40,
+            45,
+            43,
+            0,
+            38,
+            0,
+            40,
+            0,
+            45,
+            0,
+            45,
+            0,
+            40,
+            0,
+            43,
+            0,
+            38,
+            0,
+            40,
+            0,
+            43,
+            0,
+            45,
+            0,
+            40,
+            0
+        ],
+        drums: [
+            1,
+            0,
+            2,
+            1,
+            2,
+            0,
+            1,
+            2,
+            1,
+            2,
+            2,
+            0,
+            1,
+            0,
+            2,
+            2,
+            1,
+            0,
+            2,
+            1,
+            2,
+            0,
+            1,
+            2,
+            1,
+            2,
+            1,
+            0,
+            2,
+            2,
+            1,
+            0
+        ]
+    }
+};
+function midiToHz(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+}
 class SoundManager {
     ctx = null;
-    bgm = null;
+    bgmGain = null;
+    noiseBuffer = null;
     muted = false;
     unlocked = false;
-    bgmPlaying = false;
+    activeBgm = null;
+    desiredBgm = null;
+    tempoRate = 1.0;
+    schedulerTimer = null;
+    fadeStopTimer = null;
+    nextStepTime = 0;
+    currentStep = 0;
     isMuted() {
         return this.muted;
     }
-    unlock() {
-        if (!this.ctx) {
+    isUnlocked() {
+        return this.unlocked;
+    }
+    getCurrentBgm() {
+        return this.activeBgm;
+    }
+    ensureContext() {
+        if (!this.ctx && typeof window !== 'undefined') {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (AudioCtx) {
                 try {
@@ -120,56 +730,251 @@ class SoundManager {
                 }
             }
         }
+        if (this.ctx && !this.bgmGain) {
+            try {
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(this.muted ? 0.0001 : BGM_MASTER_GAIN, this.ctx.currentTime);
+                g.connect(this.ctx.destination);
+                this.bgmGain = g;
+            } catch  {
+                this.bgmGain = null;
+            }
+        }
+        if (this.ctx && !this.noiseBuffer) {
+            try {
+                const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.12));
+                const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                const ch = buf.getChannelData(0);
+                for(let i = 0; i < len; i++){
+                    ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+                }
+                this.noiseBuffer = buf;
+            } catch  {
+                this.noiseBuffer = null;
+            }
+        }
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().catch(()=>{});
         }
-        if (!this.bgm) {
-            try {
-                const audio = new Audio('assets/audio/bgm_meadow.mp3');
-                audio.loop = true;
-                audio.volume = 0.34;
-                audio.preload = 'auto';
-                this.bgm = audio;
-            } catch  {
-                this.bgm = null;
-            }
-        }
+    }
+    unlock() {
+        this.ensureContext();
         this.unlocked = true;
-        if (!this.muted && !this.bgmPlaying) {
-            this.startBgm();
+        if (this.desiredBgm && !this.activeBgm) {
+            this.playBgm(this.desiredBgm);
+        } else if (this.activeBgm && !this.muted && this.ctx && !this.schedulerTimer) {
+            this.startScheduler();
+        }
+        syncAudioState(this.activeBgm, this.muted);
+    }
+    queueBgm(track) {
+        this.desiredBgm = track;
+        if (this.unlocked) {
+            this.playBgm(track);
+        } else {
+            syncAudioState(this.activeBgm, this.muted);
         }
     }
-    startBgm(rate = 1.0) {
-        if (!this.bgm || this.muted || !this.unlocked) return;
-        try {
-            this.bgm.playbackRate = rate;
-            if (this.bgm.paused) {
-                const p = this.bgm.play();
-                if (p && typeof p.catch === 'function') {
-                    p.catch(()=>{});
-                }
+    playBgm(track, tempoRate = 1.0) {
+        this.desiredBgm = track;
+        this.tempoRate = tempoRate;
+        if (!this.unlocked) {
+            syncAudioState(this.activeBgm, this.muted);
+            return;
+        }
+        if (this.fadeStopTimer) {
+            clearTimeout(this.fadeStopTimer);
+            this.fadeStopTimer = null;
+        }
+        this.ensureContext();
+        const trackChanged = this.activeBgm !== track;
+        this.activeBgm = track;
+        if (trackChanged) {
+            this.currentStep = 0;
+            if (this.ctx) {
+                this.nextStepTime = this.ctx.currentTime + 0.04;
             }
-            this.bgmPlaying = true;
-        } catch  {}
-    }
-    setBgmTempo(rate) {
-        if (this.bgm) {
+        }
+        if (this.ctx && this.bgmGain) {
             try {
-                this.bgm.playbackRate = rate;
+                const now = this.ctx.currentTime;
+                this.bgmGain.gain.cancelScheduledValues(now);
+                const target = this.muted ? 0.0001 : BGM_MASTER_GAIN;
+                this.bgmGain.gain.setValueAtTime(Math.max(0.0001, this.bgmGain.gain.value || 0.0001), now);
+                this.bgmGain.gain.linearRampToValueAtTime(target, now + 0.18);
             } catch  {}
         }
+        if (!this.muted && this.ctx) {
+            this.startScheduler();
+        }
+        syncAudioState(this.activeBgm, this.muted);
+    }
+    startBgm(rate = 1.0) {
+        this.playBgm(this.desiredBgm ?? 'meadow', rate);
+    }
+    fadeOutBgm(durationSec = 0.55) {
+        this.desiredBgm = null;
+        this.activeBgm = null;
+        syncAudioState(null, this.muted);
+        if (this.fadeStopTimer) {
+            clearTimeout(this.fadeStopTimer);
+            this.fadeStopTimer = null;
+        }
+        if (this.ctx && this.bgmGain && !this.muted) {
+            try {
+                const now = this.ctx.currentTime;
+                this.bgmGain.gain.cancelScheduledValues(now);
+                this.bgmGain.gain.setValueAtTime(Math.max(0.0001, this.bgmGain.gain.value || BGM_MASTER_GAIN), now);
+                this.bgmGain.gain.linearRampToValueAtTime(0.0001, now + durationSec);
+            } catch  {}
+            this.fadeStopTimer = setTimeout(()=>{
+                this.fadeStopTimer = null;
+                if (!this.activeBgm) {
+                    this.stopScheduler();
+                }
+            }, Math.round(durationSec * 1000) + 40);
+        } else {
+            this.stopScheduler();
+        }
+    }
+    stopBgm() {
+        this.desiredBgm = null;
+        this.activeBgm = null;
+        if (this.fadeStopTimer) {
+            clearTimeout(this.fadeStopTimer);
+            this.fadeStopTimer = null;
+        }
+        this.stopScheduler();
+        if (this.ctx && this.bgmGain) {
+            try {
+                const now = this.ctx.currentTime;
+                this.bgmGain.gain.cancelScheduledValues(now);
+                this.bgmGain.gain.setValueAtTime(0.0001, now);
+            } catch  {}
+        }
+        syncAudioState(null, this.muted);
+    }
+    setBgmTempo(rate) {
+        this.tempoRate = Math.max(0.6, Math.min(1.6, rate));
     }
     toggleMute() {
         this.muted = !this.muted;
-        if (this.bgm) {
-            if (this.muted) {
-                this.bgm.pause();
-                this.bgmPlaying = false;
-            } else if (this.unlocked) {
-                this.startBgm(this.bgm.playbackRate || 1.0);
-            }
+        if (this.ctx && this.bgmGain) {
+            try {
+                const now = this.ctx.currentTime;
+                this.bgmGain.gain.cancelScheduledValues(now);
+                this.bgmGain.gain.setValueAtTime(this.muted ? 0.0001 : BGM_MASTER_GAIN, now);
+            } catch  {}
         }
+        if (this.muted) {
+            this.stopScheduler();
+        } else if (this.unlocked && this.activeBgm && this.ctx) {
+            this.nextStepTime = this.ctx.currentTime + 0.04;
+            this.startScheduler();
+        }
+        syncAudioState(this.activeBgm, this.muted);
         return this.muted;
+    }
+    startScheduler() {
+        if (!this.ctx || this.schedulerTimer) return;
+        this.nextStepTime = Math.max(this.nextStepTime, this.ctx.currentTime + 0.03);
+        this.schedulerTimer = setInterval(()=>this.pumpBgmScheduler(), 45);
+        this.pumpBgmScheduler();
+    }
+    stopScheduler() {
+        if (this.schedulerTimer) {
+            clearInterval(this.schedulerTimer);
+            this.schedulerTimer = null;
+        }
+    }
+    pumpBgmScheduler() {
+        if (!this.ctx || !this.bgmGain || this.muted || !this.activeBgm) return;
+        const track = BGM_TRACKS[this.activeBgm];
+        if (!track) return;
+        const now = this.ctx.currentTime;
+        if (this.nextStepTime < now - 0.25) {
+            this.nextStepTime = now + 0.03;
+        }
+        const lookahead = 0.14;
+        const stepDuration = 60 / (track.bpm * this.tempoRate) / 2;
+        while(this.nextStepTime < now + lookahead){
+            this.scheduleBgmStep(track, this.currentStep, this.nextStepTime, stepDuration);
+            this.nextStepTime += stepDuration;
+            this.currentStep = (this.currentStep + 1) % track.melody.length;
+        }
+    }
+    scheduleBgmStep(track, step, time, stepDur) {
+        if (!this.ctx || !this.bgmGain) return;
+        const leadMidi = track.melody[step] || 0;
+        if (leadMidi > 0) {
+            this.scheduleBgmVoice(midiToHz(leadMidi), time, Math.min(stepDur * 1.45, track.leadDecay), track.leadType, track.leadGain, track.leadFilterHz);
+        }
+        const bassMidi = track.bass[step] || 0;
+        if (bassMidi > 0) {
+            this.scheduleBgmVoice(midiToHz(bassMidi), time, Math.min(stepDur * 1.55, track.bassDecay), track.bassType, track.bassGain, 900);
+        }
+        const drum = track.drums[step] || 0;
+        if (drum === 1 || drum === 3) {
+            this.scheduleBgmKick(time, track.kickFreqStart, track.kickFreqEnd, track.kickGain);
+        }
+        if (drum === 2 || drum === 3) {
+            this.scheduleBgmHat(time, track.hatGain, track.hatFilterHz);
+        }
+    }
+    scheduleBgmVoice(freq, time, duration, type, peakGain, lowpassHz) {
+        if (!this.ctx || !this.bgmGain) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, time);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(lowpassHz, time);
+            gain.gain.setValueAtTime(0.0001, time);
+            gain.gain.linearRampToValueAtTime(peakGain, time + 0.014);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.bgmGain);
+            osc.start(time);
+            osc.stop(time + duration + 0.02);
+        } catch  {}
+    }
+    scheduleBgmKick(time, freqStart, freqEnd, peakGain) {
+        if (!this.ctx || !this.bgmGain) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freqStart, time);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(24, freqEnd), time + 0.11);
+            gain.gain.setValueAtTime(0.0001, time);
+            gain.gain.linearRampToValueAtTime(peakGain, time + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.13);
+            osc.connect(gain);
+            gain.connect(this.bgmGain);
+            osc.start(time);
+            osc.stop(time + 0.14);
+        } catch  {}
+    }
+    scheduleBgmHat(time, peakGain, filterHz) {
+        if (!this.ctx || !this.bgmGain || !this.noiseBuffer) return;
+        try {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.setValueAtTime(filterHz, time);
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(peakGain, time);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.bgmGain);
+            src.start(time);
+            src.stop(time + 0.065);
+        } catch  {}
     }
     playTone(freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.16, delay = 0) {
         if (this.muted || !this.ctx) return;
@@ -217,24 +1022,78 @@ class SoundManager {
     }
     playClick() {
         this.unlock();
-        this.playTone(540, 760, 0.07, 'sine', 0.12);
+        this.playTone(540, 760, 0.07, 'sine', 0.13);
+    }
+    playCoin() {
+        this.unlock();
+        this.playTone(987.77, 987.77, 0.075, 'sine', 0.15, 0);
+        this.playTone(1318.51, 1318.51, 0.18, 'triangle', 0.17, 0.065);
+        this.playTone(1975.53, 1975.53, 0.11, 'sine', 0.06, 0.075);
+    }
+    playLoseLife() {
+        this.unlock();
+        this.playTone(392, 311.13, 0.14, 'triangle', 0.18, 0);
+        this.playTone(311.13, 233.08, 0.16, 'triangle', 0.18, 0.12);
+        this.playTone(233.08, 174.61, 0.24, 'sawtooth', 0.12, 0.25);
+    }
+    playGameOver() {
+        this.unlock();
+        const notes = [
+            {
+                f: 392.0,
+                t: 0.0,
+                d: 0.18
+            },
+            {
+                f: 349.23,
+                t: 0.18,
+                d: 0.18
+            },
+            {
+                f: 311.13,
+                t: 0.36,
+                d: 0.20
+            },
+            {
+                f: 261.63,
+                t: 0.56,
+                d: 0.45
+            }
+        ];
+        notes.forEach((n)=>{
+            this.playTone(n.f, n.f * 0.98, n.d, 'triangle', 0.17, n.t);
+            this.playTone(n.f * 0.5, n.f * 0.5, n.d, 'sine', 0.10, n.t);
+        });
+    }
+    playContinueRevive() {
+        this.unlock();
+        const notes = [
+            523.25,
+            659.25,
+            783.99,
+            1046.5
+        ];
+        notes.forEach((f, idx)=>{
+            this.playTone(f, f * 1.02, 0.18, 'triangle', 0.18, idx * 0.07);
+            this.playTone(f * 2, f * 2, 0.12, 'sine', 0.07, idx * 0.07 + 0.01);
+        });
     }
     playJump() {
         this.unlock();
-        this.playTone(300, 620, 0.14, 'triangle', 0.16);
-        this.playTone(450, 740, 0.10, 'sine', 0.08, 0.02);
+        this.playTone(300, 620, 0.14, 'triangle', 0.17);
+        this.playTone(450, 740, 0.10, 'sine', 0.09, 0.02);
     }
     playDoubleJump() {
         this.unlock();
-        this.playTone(460, 1080, 0.17, 'sine', 0.17);
-        this.playTone(720, 1480, 0.16, 'triangle', 0.13, 0.035);
-        this.playTone(980, 1760, 0.11, 'sine', 0.07, 0.06);
-        this.playNoise(0.14, 0.085, 0, 2800);
+        this.playTone(460, 1080, 0.17, 'sine', 0.18);
+        this.playTone(720, 1480, 0.16, 'triangle', 0.14, 0.035);
+        this.playTone(980, 1760, 0.11, 'sine', 0.08, 0.06);
+        this.playNoise(0.14, 0.09, 0, 2800);
     }
     playWindFruit() {
         this.unlock();
-        this.playTone(392, 1318.5, 0.18, 'sine', 0.16, 0);
-        this.playNoise(0.22, 0.08, 0, 3200);
+        this.playTone(392, 1318.5, 0.18, 'sine', 0.17, 0);
+        this.playNoise(0.22, 0.09, 0, 3200);
         const notes = [
             523.25,
             659.25,
@@ -247,76 +1106,76 @@ class SoundManager {
         notes.forEach((n, idx)=>{
             const t = 0.04 + idx * 0.055;
             const dur = idx === notes.length - 1 ? 0.42 : 0.20;
-            this.playTone(n, n * 1.03, dur, 'triangle', 0.16, t);
-            this.playTone(n * 2, n * 2.02, dur * 0.75, 'sine', 0.075, t + 0.01);
+            this.playTone(n, n * 1.03, dur, 'triangle', 0.17, t);
+            this.playTone(n * 2, n * 2.02, dur * 0.75, 'sine', 0.08, t + 0.01);
         });
     }
     playEnemyStomp() {
         this.unlock();
-        this.playTone(280, 740, 0.12, 'triangle', 0.18, 0);
-        this.playTone(520, 960, 0.10, 'sine', 0.10, 0.03);
+        this.playTone(280, 740, 0.12, 'triangle', 0.19, 0);
+        this.playTone(520, 960, 0.10, 'sine', 0.11, 0.03);
     }
     playSpringBounce() {
         this.unlock();
         this.playTone(190, 920, 0.24, 'sine', 0.22, 0);
-        this.playTone(320, 1280, 0.22, 'triangle', 0.15, 0.03);
-        this.playTone(560, 1520, 0.16, 'sine', 0.09, 0.07);
-        this.playTone(440, 780, 0.10, 'sine', 0.08, 0.14);
+        this.playTone(320, 1280, 0.22, 'triangle', 0.16, 0.03);
+        this.playTone(560, 1520, 0.16, 'sine', 0.10, 0.07);
+        this.playTone(440, 780, 0.10, 'sine', 0.09, 0.14);
     }
     playDash() {
         this.unlock();
         this.playNoise(0.20, 0.18, 0, 2600);
-        this.playTone(620, 240, 0.16, 'sawtooth', 0.09, 0);
-        this.playTone(480, 980, 0.12, 'triangle', 0.12, 0.02);
+        this.playTone(620, 240, 0.16, 'sawtooth', 0.10, 0);
+        this.playTone(480, 980, 0.12, 'triangle', 0.13, 0.02);
     }
     playMilkTea() {
         this.unlock();
-        this.playTone(587.33, 880, 0.12, 'sine', 0.14, 0);
-        this.playTone(880, 1174.66, 0.18, 'triangle', 0.15, 0.08);
+        this.playTone(587.33, 880, 0.12, 'sine', 0.15, 0);
+        this.playTone(880, 1174.66, 0.18, 'triangle', 0.16, 0.08);
     }
     playSporeWarn() {
         this.unlock();
-        this.playTone(660, 420, 0.14, 'sine', 0.10, 0);
+        this.playTone(660, 420, 0.14, 'sine', 0.11, 0);
     }
     playPillarJam() {
         this.unlock();
         this.playTone(140, 48, 0.26, 'square', 0.20, 0);
         this.playNoise(0.24, 0.22, 0, 760);
-        this.playTone(420, 260, 0.16, 'triangle', 0.11, 0.12);
-        this.playTone(960, 1240, 0.11, 'sine', 0.08, 0.18);
+        this.playTone(420, 260, 0.16, 'triangle', 0.12, 0.12);
+        this.playTone(960, 1240, 0.11, 'sine', 0.09, 0.18);
     }
     playBurrow() {
         this.unlock();
         this.playNoise(0.26, 0.15, 0, 580);
-        this.playTone(180, 82, 0.22, 'sawtooth', 0.09, 0);
+        this.playTone(180, 82, 0.22, 'sawtooth', 0.10, 0);
     }
     playCheckpoint() {
         this.unlock();
-        this.playTone(587.33, 587.33, 0.12, 'triangle', 0.13, 0);
-        this.playTone(880, 880, 0.22, 'triangle', 0.15, 0.10);
+        this.playTone(587.33, 587.33, 0.12, 'triangle', 0.14, 0);
+        this.playTone(880, 880, 0.22, 'triangle', 0.16, 0.10);
     }
     playBossRoll() {
         this.unlock();
-        this.playTone(150, 95, 0.26, 'sawtooth', 0.09, 0);
-        this.playNoise(0.24, 0.10, 0, 520);
+        this.playTone(150, 95, 0.26, 'sawtooth', 0.10, 0);
+        this.playNoise(0.24, 0.11, 0, 520);
     }
     playBossCrash() {
         this.unlock();
-        this.playTone(130, 42, 0.28, 'square', 0.18, 0);
+        this.playTone(130, 42, 0.28, 'square', 0.19, 0);
         this.playNoise(0.28, 0.20, 0, 650);
-        this.playTone(980, 1280, 0.12, 'sine', 0.09, 0.16);
-        this.playTone(1180, 860, 0.12, 'sine', 0.09, 0.28);
+        this.playTone(980, 1280, 0.12, 'sine', 0.10, 0.16);
+        this.playTone(1180, 860, 0.12, 'sine', 0.10, 0.28);
     }
     playBossHit() {
         this.unlock();
-        this.playTone(240, 680, 0.14, 'triangle', 0.20, 0);
-        this.playTone(520, 920, 0.16, 'sine', 0.14, 0.05);
-        this.playNoise(0.10, 0.12, 0, 1400);
+        this.playTone(240, 680, 0.14, 'triangle', 0.21, 0);
+        this.playTone(520, 920, 0.16, 'sine', 0.15, 0.05);
+        this.playNoise(0.10, 0.13, 0, 1400);
     }
     playHurt() {
         this.unlock();
-        this.playTone(340, 140, 0.22, 'sawtooth', 0.14, 0);
-        this.playTone(220, 110, 0.18, 'square', 0.09, 0.05);
+        this.playTone(340, 140, 0.22, 'sawtooth', 0.15, 0);
+        this.playTone(220, 110, 0.18, 'square', 0.10, 0.05);
     }
     playVictory() {
         this.unlock();
@@ -353,18 +1212,46 @@ class SoundManager {
             }
         ];
         melody.forEach((m)=>{
-            this.playTone(m.f, m.f, m.d, 'triangle', 0.17, m.t);
-            this.playTone(m.f * 0.5, m.f * 0.5, m.d, 'sine', 0.08, m.t);
+            this.playTone(m.f, m.f, m.d, 'triangle', 0.18, m.t);
+            this.playTone(m.f * 0.5, m.f * 0.5, m.d, 'sine', 0.09, m.t);
         });
     }
 }
 const soundManager = new SoundManager();
 
+exports.soundManager = soundManager;
+
 //# sourceURL=src/audio.ts
-    exports.soundManager = soundManager;
     },
     "src/levelData.ts": (exports, module, __require) => {
-const { CheckpointDef, LevelConfig, MovingPlatformDef, PatrolEnemyDef, PlatformDef, PropDef } = __require("src/types.ts");
+const { CheckpointDef, CoinDef, LevelConfig, MovingPlatformDef, PatrolEnemyDef, PlatformDef, PropDef } = __require("src/types.ts");
+function makeCoinLine(prefix, startX, y, count, spacing = 44) {
+    const out = [];
+    for(let i = 0; i < count; i++){
+        out.push({
+            id: `${prefix}_${i + 1}`,
+            x: Math.round(startX + i * spacing),
+            y: Math.round(y)
+        });
+    }
+    return out;
+}
+function makeCoinArc(prefix, startX, endX, startY, endY, peakLift, count) {
+    const out = [];
+    const denom = Math.max(1, count - 1);
+    for(let i = 0; i < count; i++){
+        const t = i / denom;
+        const x = startX + (endX - startX) * t;
+        const linearY = startY + (endY - startY) * t;
+        const y = linearY - 4 * peakLift * t * (1 - t);
+        out.push({
+            id: `${prefix}_${i + 1}`,
+            x: Math.round(x),
+            y: Math.round(y)
+        });
+    }
+    return out;
+}
 const WORLD_WIDTH = 12500;
 const WORLD_HEIGHT = 820;
 const DEATH_Y = 790;
@@ -857,11 +1744,48 @@ const LEVEL_PROPS = [
         scale: 0.24
     }
 ];
+const LEVEL1_COINS = [
+    ...makeCoinLine('l1_open', 460, 534, 4, 44),
+    ...makeCoinArc('l1_step1', 745, 925, 520, 520, 82, 5),
+    ...makeCoinArc('l1_gap1', 1255, 1435, 515, 455, 76, 5),
+    ...makeCoinLine('l1_upper1', 1882, 408, 4, 42),
+    ...makeCoinArc('l1_stones', 2785, 3085, 440, 400, 70, 5),
+    ...makeCoinLine('l1_ferry1', 3810, 432, 4, 48),
+    ...makeCoinArc('l1_sky_up', 5890, 6090, 445, 315, 75, 5),
+    ...makeCoinLine('l1_sky_top', 6445, 252, 4, 48),
+    ...makeCoinLine('l1_upper2', 9358, 304, 3, 44),
+    ...makeCoinArc('l1_ferry2', 10140, 10360, 412, 412, 68, 5)
+];
+const LEVEL2_COINS = [
+    ...makeCoinLine('l2_open', 450, 912, 4, 44),
+    ...makeCoinArc('l2_mud1', 1485, 1785, 980, 922, 72, 5),
+    ...makeCoinLine('l2_mud2', 2650, 968, 3, 44),
+    ...makeCoinArc('l2_lift', 3140, 3360, 870, 832, 65, 5),
+    ...makeCoinArc('l2_tower1', 3945, 4125, 960, 755, 76, 5),
+    ...makeCoinArc('l2_tower2', 4290, 4450, 720, 515, 76, 5),
+    ...makeCoinArc('l2_tower3', 4610, 4810, 495, 302, 74, 5),
+    ...makeCoinLine('l2_canopy', 4840, 302, 4, 44),
+    ...makeCoinArc('l2_chain1', 5560, 5980, 690, 635, 135, 6),
+    ...makeCoinArc('l2_chain2', 6080, 6490, 600, 472, 120, 5)
+];
+const LEVEL3_COINS = [
+    ...makeCoinLine('l3_open', 520, 544, 4, 44),
+    ...makeCoinArc('l3_gap1', 1005, 1205, 538, 512, 70, 5),
+    ...makeCoinLine('l3_ferry', 3420, 465, 4, 44),
+    ...makeCoinLine('l3_dash1', 4580, 495, 5, 46),
+    ...makeCoinLine('l3_dash2', 5490, 485, 5, 46),
+    ...makeCoinLine('l3_upper1', 6720, 304, 4, 44),
+    ...makeCoinArc('l3_ugap1', 7015, 7225, 304, 304, 34, 5),
+    ...makeCoinArc('l3_ugap2', 7695, 7905, 304, 304, 34, 5),
+    ...makeCoinLine('l3_lower', 7420, 544, 3, 44),
+    ...makeCoinArc('l3_dash3', 9705, 9915, 502, 520, 44, 5)
+];
 const LEVELS = [
     {
         index: 0,
         number: 1,
         name: '青青草地',
+        bgmTrack: 'meadow',
         displayTitle: '第一关 · 青青草地',
         missionTitle: '第一关：青青草地',
         missionSub: '奔跑跳跃前进，寻找传说中的风之果！',
@@ -936,12 +1860,14 @@ const LEVELS = [
         props: LEVEL_PROPS,
         themeProps: [],
         hazards: [],
-        milkTeas: []
+        milkTeas: [],
+        coins: LEVEL1_COINS
     },
     {
         index: 1,
         number: 2,
         name: '蘑菇沼泽',
+        bgmTrack: 'swamp',
         displayTitle: '第二关 · 蘑菇沼泽',
         missionTitle: '第二关：蘑菇沼泽',
         missionSub: '深入幽暗紫绿沼泽，寻找弹力蘑菇攀上高台！',
@@ -1597,12 +2523,14 @@ const LEVELS = [
                 x: 7230,
                 y: 600
             }
-        ]
+        ],
+        coins: LEVEL2_COINS
     },
     {
         index: 2,
         number: 3,
         name: '沙漠遗迹',
+        bgmTrack: 'desert',
         displayTitle: '第三关 · 沙漠遗迹',
         missionTitle: '第三关：沙漠遗迹',
         missionSub: '疾驰烈日遗迹，夺取流沙靴冲刺穿越宽沟与落石！',
@@ -2247,7 +3175,8 @@ const LEVELS = [
                 x: 10280,
                 y: 520
             }
-        ]
+        ],
+        coins: LEVEL3_COINS
     }
 ];
 function getLevelConfig(index) {
@@ -2255,23 +3184,25 @@ function getLevelConfig(index) {
     return LEVELS[clamped];
 }
 
+exports.getLevelConfig = getLevelConfig;
+exports.WORLD_WIDTH = WORLD_WIDTH;
+exports.WORLD_HEIGHT = WORLD_HEIGHT;
+exports.DEATH_Y = DEATH_Y;
+exports.HERO_START = HERO_START;
+exports.GIRLFRIEND_CUTSCENE_START = GIRLFRIEND_CUTSCENE_START;
+exports.WIND_FRUIT_POS = WIND_FRUIT_POS;
+exports.WIND_FRUIT_RESPAWN = WIND_FRUIT_RESPAWN;
+exports.PRE_BOSS_RESPAWN = PRE_BOSS_RESPAWN;
+exports.BOSS_ARENA = BOSS_ARENA;
+exports.LEVEL_PLATFORMS = LEVEL_PLATFORMS;
+exports.LEVEL_MOVING_PLATFORMS = LEVEL_MOVING_PLATFORMS;
+exports.LEVEL_ENEMIES = LEVEL_ENEMIES;
+exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
+exports.LEVEL_PROPS = LEVEL_PROPS;
+exports.LEVEL1_COINS = LEVEL1_COINS;
+exports.LEVELS = LEVELS;
+
 //# sourceURL=src/levelData.ts
-    exports.WORLD_WIDTH = WORLD_WIDTH;
-    exports.WORLD_HEIGHT = WORLD_HEIGHT;
-    exports.DEATH_Y = DEATH_Y;
-    exports.HERO_START = HERO_START;
-    exports.GIRLFRIEND_CUTSCENE_START = GIRLFRIEND_CUTSCENE_START;
-    exports.WIND_FRUIT_POS = WIND_FRUIT_POS;
-    exports.WIND_FRUIT_RESPAWN = WIND_FRUIT_RESPAWN;
-    exports.PRE_BOSS_RESPAWN = PRE_BOSS_RESPAWN;
-    exports.BOSS_ARENA = BOSS_ARENA;
-    exports.LEVEL_PLATFORMS = LEVEL_PLATFORMS;
-    exports.LEVEL_MOVING_PLATFORMS = LEVEL_MOVING_PLATFORMS;
-    exports.LEVEL_ENEMIES = LEVEL_ENEMIES;
-    exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
-    exports.LEVEL_PROPS = LEVEL_PROPS;
-    exports.LEVELS = LEVELS;
-    exports.getLevelConfig = getLevelConfig;
     },
     "src/scenes/BootScene.ts": (exports, module, __require) => {
 const Phaser = __require("phaser");
@@ -2443,6 +3374,70 @@ class BootScene extends Phaser.Scene {
             g.fillCircle(31, 31, 3.5);
             g.fillTriangle(21.5, 32.5, 34.5, 32.5, 28, 39);
             g.generateTexture('p_milktea', 56, 60);
+            g.destroy();
+        }
+        if (!this.textures.exists('p_coin')) {
+            const g = this.make.graphics({
+                x: 0,
+                y: 0
+            }, false);
+            g.fillStyle(0xd98408, 1);
+            g.fillCircle(22, 22, 19);
+            g.fillStyle(0xffcf33, 1);
+            g.fillCircle(22, 22, 15.5);
+            g.fillStyle(0xfff4a3, 0.72);
+            g.fillEllipse(16, 14, 12, 7);
+            g.lineStyle(2, 0xb86a04, 0.85);
+            g.strokeCircle(22, 22, 13);
+            g.lineStyle(2.5, 0x6b3804, 1);
+            g.strokeCircle(22, 22, 19);
+            g.lineStyle(3.2, 0x9e5300, 1);
+            g.beginPath();
+            g.moveTo(16, 13);
+            g.lineTo(22, 20);
+            g.lineTo(28, 13);
+            g.moveTo(22, 20);
+            g.lineTo(22, 31);
+            g.moveTo(16.5, 23);
+            g.lineTo(27.5, 23);
+            g.moveTo(16.5, 27);
+            g.lineTo(27.5, 27);
+            g.strokePath();
+            g.lineStyle(1.4, 0xfff3a8, 0.85);
+            g.beginPath();
+            g.moveTo(16, 12.2);
+            g.lineTo(21.4, 18.8);
+            g.strokePath();
+            g.generateTexture('p_coin', 44, 44);
+            g.destroy();
+        }
+        if (!this.textures.exists('hud_life_icon')) {
+            const g = this.make.graphics({
+                x: 0,
+                y: 0
+            }, false);
+            g.fillStyle(0xfff3d6, 1);
+            g.fillCircle(18, 18, 15);
+            g.fillStyle(0xffd5b0, 1);
+            g.fillCircle(18, 21, 9.5);
+            g.fillStyle(0xff7b1c, 1);
+            g.fillEllipse(18, 13, 24, 15);
+            g.fillStyle(0xffb347, 1);
+            g.fillRoundedRect(8, 14, 21, 4.5, 2);
+            g.fillStyle(0xfff49c, 1);
+            g.fillCircle(18, 10.5, 3);
+            g.fillStyle(0x3a1c08, 1);
+            g.fillCircle(14.5, 21.5, 1.8);
+            g.fillCircle(21.5, 21.5, 1.8);
+            g.lineStyle(1.8, 0x7a2b06, 1);
+            g.beginPath();
+            g.moveTo(15.5, 25.5);
+            g.lineTo(18, 27);
+            g.lineTo(20.5, 25.5);
+            g.strokePath();
+            g.lineStyle(2.5, 0x5c2608, 1);
+            g.strokeCircle(18, 18, 15);
+            g.generateTexture('hud_life_icon', 36, 36);
             g.destroy();
         }
     }
@@ -2659,14 +3654,15 @@ class BootScene extends Phaser.Scene {
     }
 }
 
+exports.BootScene = BootScene;
+
 //# sourceURL=src/scenes/BootScene.ts
-    exports.BootScene = BootScene;
     },
     "src/scenes/TitleScene.ts": (exports, module, __require) => {
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { LEVELS } = __require("src/levelData.ts");
-const { setGlobalScreen, updateGlobalState } = __require("src/stateBridge.ts");
+const { getPersistentPoints, INITIAL_LIVES, initPersistentPoints, onPointsChanged, setGlobalScreen, sharedGameState, updateGlobalState } = __require("src/stateBridge.ts");
 class TitleScene extends Phaser.Scene {
     skyTile;
     hillsTile;
@@ -2683,8 +3679,12 @@ class TitleScene extends Phaser.Scene {
     hintText;
     muteBtnContainer;
     muteLabel;
+    pointsPillContainer;
+    pointsPillBg;
+    pointsText;
     _starting = false;
     animTime = 0;
+    unsubPoints;
     constructor(){
         super({
             key: 'TitleScene'
@@ -2695,12 +3695,28 @@ class TitleScene extends Phaser.Scene {
         this.animTime = 0;
     }
     create() {
+        void initPersistentPoints();
         setGlobalScreen('title');
+        soundManager.queueBgm('title');
         updateGlobalState({
             levelIndex: 0,
             levelNumber: 1,
             totalLevels: LEVELS.length,
-            levelName: LEVELS[0].name
+            levelName: LEVELS[0].name,
+            coins: 0,
+            lives: INITIAL_LIVES,
+            points: getPersistentPoints(),
+            muted: soundManager.isMuted(),
+            audio: {
+                bgm: soundManager.getCurrentBgm(),
+                muted: soundManager.isMuted()
+            },
+            player: {
+                ...sharedGameState.player,
+                hp: 3,
+                maxHp: 3,
+                lives: INITIAL_LIVES
+            }
         });
         const { width, height } = this.scale;
         this.skyTile = this.add.tileSprite(0, 0, width, height, 'sky_bg').setOrigin(0, 0);
@@ -2716,6 +3732,29 @@ class TitleScene extends Phaser.Scene {
         this.fruitSprite = this.add.image(0, 0, 'wind_fruit').setOrigin(0.5, 0.5);
         this.mushroomSprite = this.add.image(0, 0, 'bounce_mushroom').setOrigin(0.5, 0.5);
         this.bootsSprite = this.add.image(0, 0, 'dash_boots').setOrigin(0.5, 0.5);
+        this.pointsPillContainer = this.add.container(0, 0);
+        this.pointsPillBg = this.add.graphics();
+        const coinIcon = this.add.image(22, 22, 'p_coin').setOrigin(0.5).setScale(0.62);
+        this.pointsText = this.add.text(44, 22, String(getPersistentPoints()), {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '20px',
+            fontStyle: 'bold',
+            color: '#ffe066',
+            stroke: '#4a2107',
+            strokeThickness: 4
+        }).setOrigin(0, 0.5);
+        this.pointsPillContainer.add([
+            this.pointsPillBg,
+            coinIcon,
+            this.pointsText
+        ]);
+        this.redrawPointsPill();
+        this.unsubPoints = onPointsChanged((pts)=>{
+            if (this.pointsText && this.pointsText.active) {
+                this.pointsText.setText(String(pts));
+                this.redrawPointsPill();
+            }
+        });
         this.titleContainer = this.add.container(0, 0);
         const badgeBg = this.add.graphics();
         badgeBg.fillStyle(0x2fb344, 1);
@@ -2855,8 +3894,20 @@ class TitleScene extends Phaser.Scene {
         this.events.once('shutdown', ()=>{
             this.scale.off('resize', onResize);
             this.input.keyboard?.off('keydown', onKeyDown);
+            if (this.unsubPoints) {
+                this.unsubPoints();
+                this.unsubPoints = undefined;
+            }
         });
         this.layout();
+    }
+    redrawPointsPill() {
+        const pillW = Math.max(108, Math.ceil(this.pointsText.width) + 60);
+        this.pointsPillBg.clear();
+        this.pointsPillBg.fillStyle(0x3a1c08, 0.78);
+        this.pointsPillBg.fillRoundedRect(0, 0, pillW, 44, 22);
+        this.pointsPillBg.lineStyle(3, 0xffd24c, 0.95);
+        this.pointsPillBg.strokeRoundedRect(0, 0, pillW, 44, 22);
     }
     startGame() {
         this.startLevel(1);
@@ -2865,11 +3916,14 @@ class TitleScene extends Phaser.Scene {
         if (this._starting) return;
         this._starting = true;
         const idx = Phaser.Math.Clamp(Math.floor(levelNumber) - 1, 0, LEVELS.length - 1);
+        soundManager.unlock();
         soundManager.playClick();
-        soundManager.startBgm(1.0);
+        soundManager.playBgm(LEVELS[idx].bgmTrack, 1.0);
         this.scene.start('GameScene', {
             levelIndex: idx,
-            totalScore: 0
+            totalScore: 0,
+            lives: INITIAL_LIVES,
+            runCoins: 0
         });
     }
     layout() {
@@ -2900,6 +3954,7 @@ class TitleScene extends Phaser.Scene {
         const btnScale = compact ? 0.78 : 1.0;
         this.startBtnContainer.setPosition(w * 0.5, compact ? h * 0.69 : h * 0.63).setScale(btnScale);
         this.hintText.setPosition(w * 0.5, groundY + groundHeight * 0.52).setFontSize(compact ? '13px' : '15px');
+        this.pointsPillContainer.setPosition(compact ? 14 : 18, compact ? 12 : 16).setScale(compact ? 0.85 : 1);
         this.muteBtnContainer.setPosition(w - 40, 38).setScale(compact ? 0.85 : 1);
     }
     update(_time, delta) {
@@ -2920,16 +3975,17 @@ class TitleScene extends Phaser.Scene {
     }
 }
 
+exports.TitleScene = TitleScene;
+
 //# sourceURL=src/scenes/TitleScene.ts
-    exports.TitleScene = TitleScene;
     },
     "src/scenes/GameScene.ts": (exports, module, __require) => {
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { getLevelConfig, LEVELS } = __require("src/levelData.ts");
 const { vibrate } = __require("src/platform.ts");
-const { updateGlobalState } = __require("src/stateBridge.ts");
-const { ArenaPillarDef, BossPhase, FallingRockHazardDef, GameScreen, LevelConfig, MilkTeaDef, MovingPlatformDef, MudZoneDef, PatrolEnemyDef, SkillType } = __require("src/types.ts");
+const { addPersistentPoints, CONTINUE_POINTS_COST, getPersistentPoints, INITIAL_LIVES, onPointsChanged, spendPersistentPoints, updateGlobalState } = __require("src/stateBridge.ts");
+const { ArenaPillarDef, BossPhase, CoinDef, FallingRockHazardDef, GameScreen, LevelConfig, MilkTeaDef, MovingPlatformDef, MudZoneDef, PatrolEnemyDef, SkillType } = __require("src/types.ts");
 const HERO_SCALE = 0.34;
 const BOSS_ROLL_SCALE = 0.45;
 const GF_SCALE = 0.34;
@@ -2972,6 +4028,7 @@ class GameScene extends Phaser.Scene {
     ridingPlatform = null;
     patrolEnemies = [];
     milkTeas = [];
+    coins = [];
     fallingRocks = [];
     mudZones = [];
     arenaPillars = [];
@@ -3004,8 +4061,13 @@ class GameScene extends Phaser.Scene {
     screenState = 'cutscene';
     elapsedSeconds = 0;
     score = 0;
+    playerLives = INITIAL_LIVES;
+    runCoins = 0;
     heroHp = 3;
     heroMaxHp = 3;
+    popupStaggerCount = 0;
+    popupStaggerTimer = 0;
+    unsubPoints;
     hasTreasure = false;
     hasDoubleJump = false;
     hasHighBounce = false;
@@ -3053,6 +4115,11 @@ class GameScene extends Phaser.Scene {
     confettiTimer = 0;
     victoryOverlay;
     allClearOverlay;
+    gameOverOverlay;
+    gameOverStatsText;
+    continueBtnBg;
+    continueBtnText;
+    continueBtnHit;
     cursors;
     keyA;
     keyD;
@@ -3070,6 +4137,8 @@ class GameScene extends Phaser.Scene {
     hudCam;
     hudContainer;
     hpText;
+    livesText;
+    hudPointsText;
     skillBadgeContainer;
     skillBadgeBg;
     skillBadgeText;
@@ -3124,8 +4193,12 @@ class GameScene extends Phaser.Scene {
         this.screenState = 'cutscene';
         this.elapsedSeconds = 0;
         this.score = 0;
+        this.playerLives = data?.lives !== undefined ? Math.max(0, Math.floor(data.lives)) : INITIAL_LIVES;
+        this.runCoins = data?.runCoins !== undefined ? Math.max(0, Math.floor(data.runCoins)) : 0;
         this.heroHp = 3;
         this.heroMaxHp = 3;
+        this.popupStaggerCount = 0;
+        this.popupStaggerTimer = 0;
         this.hasTreasure = false;
         this.hasDoubleJump = false;
         this.hasHighBounce = false;
@@ -3193,6 +4266,7 @@ class GameScene extends Phaser.Scene {
         this.ridingPlatform = null;
         this.patrolEnemies = [];
         this.milkTeas = [];
+        this.coins = [];
         this.fallingRocks = [];
         this.mudZones = [];
         this.arenaPillars = [];
@@ -3206,14 +4280,18 @@ class GameScene extends Phaser.Scene {
         this.dizzyStars = [];
         this._restarting = false;
     }
-    loadLevel(index, carryTotalScore = false) {
+    loadLevel(index, carryRun = false) {
         const idx = Phaser.Math.Clamp(Math.floor(index), 0, LEVELS.length - 1);
-        const nextTotal = carryTotalScore ? this.totalScore + this.score : 0;
+        const nextTotal = carryRun ? this.totalScore + this.score : 0;
+        const nextLives = carryRun ? this.playerLives : INITIAL_LIVES;
+        const nextCoins = carryRun ? this.runCoins : 0;
         this.resetWorldTimeScale();
         soundManager.setBgmTempo(1.0);
         this.scene.restart({
             levelIndex: idx,
-            totalScore: nextTotal
+            totalScore: nextTotal,
+            lives: nextLives,
+            runCoins: nextCoins
         });
     }
     create() {
@@ -3251,6 +4329,7 @@ class GameScene extends Phaser.Scene {
         this.buildThemeProps();
         this.buildMovingPlatforms();
         this.buildMilkTeas();
+        this.buildCoins();
         this.buildHazards();
         this.buildTreasure();
         this.buildCharacters();
@@ -3292,11 +4371,22 @@ class GameScene extends Phaser.Scene {
                 this.hudCam.ignore(child);
             }
         });
+        soundManager.playBgm(this.level.bgmTrack, 1.0);
+        this.unsubPoints = onPointsChanged(()=>{
+            this.updatePointsHud();
+            if (this.screenState === 'gameover') {
+                this.refreshGameOverOverlay();
+            }
+        });
         const onResize = ()=>this.layoutCamerasAndHud();
         this.scale.on('resize', onResize);
         this.events.once('shutdown', ()=>{
             this.scale.off('resize', onResize);
             this.resetWorldTimeScale();
+            if (this.unsubPoints) {
+                this.unsubPoints();
+                this.unsubPoints = undefined;
+            }
         });
         this.layoutCamerasAndHud();
         this.startOpeningCutscene();
@@ -3531,6 +4621,17 @@ class GameScene extends Phaser.Scene {
             });
         }
     }
+    buildCoins() {
+        for (const c of this.level.coins){
+            const sprite = this.add.image(c.x, c.y, 'p_coin').setOrigin(0.5).setScale(0.76).setDepth(7);
+            this.coins.push({
+                def: c,
+                sprite,
+                phase: c.x * 0.015 + c.y * 0.008,
+                collected: false
+            });
+        }
+    }
     buildHazards() {
         for (const h of this.level.hazards){
             if (h.kind !== 'rock') continue;
@@ -3742,17 +4843,17 @@ class GameScene extends Phaser.Scene {
         const tr = this.level.treasure;
         this.hudContainer = this.add.container(0, 0).setDepth(100);
         const statusBg = this.add.graphics();
-        statusBg.fillStyle(0x3a1c08, 0.72);
-        statusBg.fillRoundedRect(0, 0, 212, 62, 16);
+        statusBg.fillStyle(0x3a1c08, 0.74);
+        statusBg.fillRoundedRect(0, 0, 236, 90, 16);
         statusBg.lineStyle(3, 0xffffff, 0.9);
-        statusBg.strokeRoundedRect(0, 0, 212, 62, 16);
-        const levelLabel = this.add.text(14, 8, this.level.displayTitle, {
+        statusBg.strokeRoundedRect(0, 0, 236, 90, 16);
+        const levelLabel = this.add.text(14, 7, this.level.displayTitle, {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '14px',
             fontStyle: 'bold',
             color: '#ffe07d'
         });
-        this.hpText = this.add.text(14, 30, '♥ ♥ ♥', {
+        this.hpText = this.add.text(14, 29, '♥ ♥ ♥', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '22px',
             fontStyle: 'bold',
@@ -3760,10 +4861,32 @@ class GameScene extends Phaser.Scene {
             stroke: '#ffffff',
             strokeThickness: 3
         });
+        const lifeIcon = this.add.image(154, 42, 'hud_life_icon').setOrigin(0.5).setScale(0.76);
+        this.livesText = this.add.text(172, 31, `×${this.playerLives}`, {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '19px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+            stroke: '#5a2408',
+            strokeThickness: 4
+        });
+        const hudCoinIcon = this.add.image(25, 72, 'p_coin').setOrigin(0.5).setScale(0.54);
+        this.hudPointsText = this.add.text(44, 61, String(getPersistentPoints()), {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '18px',
+            fontStyle: 'bold',
+            color: '#ffe066',
+            stroke: '#4a2107',
+            strokeThickness: 4
+        });
         const statusGroup = this.add.container(0, 0, [
             statusBg,
             levelLabel,
-            this.hpText
+            this.hpText,
+            lifeIcon,
+            this.livesText,
+            hudCoinIcon,
+            this.hudPointsText
         ]);
         statusGroup.setName('statusGroup');
         this.skillBadgeContainer = this.add.container(0, 0);
@@ -3913,6 +5036,7 @@ class GameScene extends Phaser.Scene {
         this.buildLetterbox();
         this.victoryOverlay = this.buildVictoryOverlay();
         this.allClearOverlay = this.buildAllClearOverlay();
+        this.gameOverOverlay = this.buildGameOverOverlay();
         this.hudContainer.add([
             statusGroup,
             this.skillBadgeContainer,
@@ -3928,7 +5052,8 @@ class GameScene extends Phaser.Scene {
             this.muteContainer,
             this.cutsceneSkipContainer,
             this.victoryOverlay,
-            this.allClearOverlay
+            this.allClearOverlay,
+            this.gameOverOverlay
         ]);
     }
     buildLetterbox() {
@@ -4132,7 +5257,7 @@ class GameScene extends Phaser.Scene {
             if (this._restarting) return;
             this._restarting = true;
             soundManager.playClick();
-            this.loadLevel(this.levelIndex, false);
+            this.loadLevel(this.levelIndex, true);
         });
         container.add([
             panel,
@@ -4259,13 +5384,116 @@ class GameScene extends Phaser.Scene {
         ]);
         return container;
     }
+    buildGameOverOverlay() {
+        const container = this.add.container(0, 0).setVisible(false);
+        const panel = this.add.graphics();
+        panel.fillStyle(0xfff9ee, 0.96);
+        panel.fillRoundedRect(-220, -142, 440, 286, 26);
+        panel.lineStyle(5, 0xd9483b, 1);
+        panel.strokeRoundedRect(-220, -142, 440, 286, 26);
+        const title = this.add.text(0, -98, '命数耗尽！', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '36px',
+            fontStyle: 'bold',
+            color: '#e03e2d',
+            stroke: '#5a1808',
+            strokeThickness: 7
+        }).setOrigin(0.5);
+        const sub = this.add.text(0, -48, '花积分从最近存档点继续，或从第 1 关重新出发', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '15px',
+            fontStyle: 'bold',
+            color: '#5a2b0c'
+        }).setOrigin(0.5);
+        this.gameOverStatsText = this.add.text(0, -14, '', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '16px',
+            fontStyle: 'bold',
+            color: '#9c5408'
+        }).setOrigin(0.5);
+        this.continueBtnBg = this.add.graphics();
+        this.continueBtnText = this.add.text(0, 40, '', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '19px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+            stroke: '#115926',
+            strokeThickness: 4
+        }).setOrigin(0.5);
+        this.continueBtnHit = this.add.zone(0, 40, 310, 52).setInteractive({
+            useHandCursor: true
+        });
+        this.continueBtnHit.on('pointerdown', ()=>{
+            if (this.screenState !== 'gameover' || this._restarting) return;
+            if (getPersistentPoints() < CONTINUE_POINTS_COST) return;
+            soundManager.playClick();
+            this.continueWithPoints();
+        });
+        const restartBg = this.add.graphics();
+        restartBg.fillStyle(0xc95a0b, 1);
+        restartBg.fillRoundedRect(-115, 84, 230, 44, 22);
+        restartBg.fillStyle(0xff8424, 1);
+        restartBg.fillRoundedRect(-115, 80, 230, 42, 21);
+        restartBg.lineStyle(3, 0xffffff, 1);
+        restartBg.strokeRoundedRect(-115, 80, 230, 42, 21);
+        const restartText = this.add.text(0, 101, '从头开始（积分保留）', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '18px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+            stroke: '#6b2904',
+            strokeThickness: 4
+        }).setOrigin(0.5);
+        const restartHit = this.add.zone(0, 101, 236, 46).setInteractive({
+            useHandCursor: true
+        });
+        restartHit.on('pointerdown', ()=>{
+            if (this.screenState !== 'gameover' || this._restarting) return;
+            soundManager.playClick();
+            this.restartFromBeginning();
+        });
+        container.add([
+            panel,
+            title,
+            sub,
+            this.gameOverStatsText,
+            this.continueBtnBg,
+            this.continueBtnText,
+            this.continueBtnHit,
+            restartBg,
+            restartText,
+            restartHit
+        ]);
+        return container;
+    }
+    refreshGameOverOverlay() {
+        const pts = getPersistentPoints();
+        const canContinue = pts >= CONTINUE_POINTS_COST;
+        const deficit = Math.max(0, CONTINUE_POINTS_COST - pts);
+        this.gameOverStatsText.setText(`当前积分：${pts}   ·   本局金币：${this.runCoins} 枚`);
+        this.continueBtnBg.clear();
+        if (canContinue) {
+            this.continueBtnBg.fillStyle(0x1f8f3e, 1);
+            this.continueBtnBg.fillRoundedRect(-152, 18, 304, 50, 25);
+            this.continueBtnBg.fillStyle(0x2ecc59, 1);
+            this.continueBtnBg.fillRoundedRect(-152, 14, 304, 48, 24);
+            this.continueBtnBg.lineStyle(3.5, 0xffffff, 1);
+            this.continueBtnBg.strokeRoundedRect(-152, 14, 304, 48, 24);
+            this.continueBtnText.setText(`积分续命（消耗 ${CONTINUE_POINTS_COST} 积分）`).setColor('#ffffff').setStroke('#115926', 4).setAlpha(1);
+        } else {
+            this.continueBtnBg.fillStyle(0x6e757d, 0.88);
+            this.continueBtnBg.fillRoundedRect(-152, 14, 304, 48, 24);
+            this.continueBtnBg.lineStyle(3, 0xcad0d6, 0.85);
+            this.continueBtnBg.strokeRoundedRect(-152, 14, 304, 48, 24);
+            this.continueBtnText.setText(`积分续命（还差 ${deficit} 积分）`).setColor('#e2e6ea').setStroke('#42474d', 3).setAlpha(0.92);
+        }
+    }
     showAllClearScreen() {
         this.screenState = 'allclear';
         this.victoryOverlay.setVisible(false);
-        const grandTotal = this.totalScore + this.score;
         const scoreTxt = this.allClearOverlay.getByName('allClearScore');
         if (scoreTxt) {
-            scoreTxt.setText(`冒险总积分：${grandTotal} 分   ·   全宝物收集完成！`);
+            scoreTxt.setText(`当前总积分：${getPersistentPoints()}   ·   本局金币：${this.runCoins} 枚`);
         }
         this.allClearOverlay.setVisible(true);
         this.allClearOverlay.setAlpha(0);
@@ -4294,7 +5522,7 @@ class GameScene extends Phaser.Scene {
         if (statusGroup) {
             statusGroup.setPosition(leftSafe, topSafe).setScale(statusScale);
         }
-        this.skillBadgeContainer.setPosition(leftSafe, topSafe + 70 * statusScale).setScale(statusScale);
+        this.skillBadgeContainer.setPosition(leftSafe, topSafe + 96 * statusScale).setScale(statusScale);
         const bossScale = compact ? 0.8 : 1.0;
         this.bossBarContainer.setPosition(w / 2, topSafe).setScale(bossScale);
         this.bossHintContainer.setPosition(w / 2, topSafe + Math.round(56 * bossScale) + (compact ? 16 : 18)).setScale(compact ? 0.84 : 1.0);
@@ -4313,6 +5541,8 @@ class GameScene extends Phaser.Scene {
         this.victoryOverlay.setPosition(w / 2, h * 0.44).setScale(vScale);
         const acScale = Math.min(1, Math.min((w - 28) / 490, (h - 36) / 350));
         this.allClearOverlay.setPosition(w / 2, h * 0.5).setScale(acScale);
+        const goScale = Math.min(1, Math.min((w - 32) / 460, (h - 48) / 320));
+        this.gameOverOverlay.setPosition(w / 2, h * 0.38).setScale(goScale);
     }
     redrawBossBar() {
         this.bossBarFill.clear();
@@ -4375,7 +5605,7 @@ class GameScene extends Phaser.Scene {
             }
             return;
         }
-        const statusRightX = leftSafe + 212 * statusScale + 12;
+        const statusRightX = leftSafe + 236 * statusScale + 12;
         const availW = Math.max(160, rightOfMuteX - statusRightX);
         const scale = Math.min(compact ? 0.84 : 0.96, availW / Math.max(1, this.toastWidth));
         this.toastContainer.setPosition(rightOfMuteX, topSafe + (compact ? 20 : 22)).setScale(scale);
@@ -4690,9 +5920,21 @@ class GameScene extends Phaser.Scene {
             mt.sprite.setY(my);
             mt.glow.setY(my);
         }
+        this.updateCoins(rawDt);
+        if (this.popupStaggerTimer > 0) {
+            this.popupStaggerTimer -= rawDt;
+            if (this.popupStaggerTimer <= 0) {
+                this.popupStaggerTimer = 0;
+                this.popupStaggerCount = 0;
+            }
+        }
         this.updateAtmosphere(rawDt);
         if (this.screenState === 'cutscene') {
             this.updateCutscene(rawDt);
+            this.syncStateSnapshot();
+            return;
+        }
+        if (this.screenState === 'gameover') {
             this.syncStateSnapshot();
             return;
         }
@@ -4730,11 +5972,101 @@ class GameScene extends Phaser.Scene {
         this.updateHeroTransformAura(worldDt);
         this.checkTreasurePickup();
         this.checkMilkTeaPickups();
+        this.checkCoinPickups();
         this.checkCheckpoints();
         this.checkBossTrigger();
         this.updateBoss(worldDt);
         this.updateSporeDrops(worldDt);
         this.syncStateSnapshot();
+    }
+    updateCoins(dt) {
+        for (const c of this.coins){
+            if (c.collected || !c.sprite.active) continue;
+            c.phase += dt * 4.4;
+            const spin = Math.abs(Math.cos(c.phase));
+            c.sprite.setScale(0.76 * (0.24 + 0.76 * spin), 0.76);
+            c.sprite.setY(c.def.y + Math.sin(c.phase * 0.9) * 3.5);
+            if (spin > 0.93) {
+                c.sprite.setTint(0xfffde6);
+            } else {
+                c.sprite.clearTint();
+            }
+        }
+    }
+    checkCoinPickups() {
+        if (this.screenState !== 'playing' && this.screenState !== 'boss') return;
+        const hx = this.hero.x;
+        const hy = this.hero.y - 38;
+        for (const c of this.coins){
+            if (c.collected) continue;
+            const dx = hx - c.def.x;
+            const dy = hy - c.def.y;
+            if (dx * dx + dy * dy <= 42 * 42) {
+                c.collected = true;
+                c.sprite.destroy();
+                this.runCoins += 1;
+                soundManager.playCoin();
+                this.spawnSparkleBurst(c.def.x, c.def.y, 5, 0xffe042);
+                this.awardPoints(10, 'coin');
+            }
+        }
+    }
+    awardPoints(amount, kind) {
+        addPersistentPoints(amount);
+        this.score += amount;
+        this.updatePointsHud();
+        this.spawnScorePopup(amount, kind);
+        this.syncStateSnapshot();
+    }
+    spawnScorePopup(amount, kind) {
+        if (!this.hero) return;
+        const colorMap = {
+            coin: {
+                fill: '#ffe047',
+                stroke: '#6b3800',
+                size: '18px'
+            },
+            enemy: {
+                fill: '#ffffff',
+                stroke: '#1d5414',
+                size: '20px'
+            },
+            boss: {
+                fill: '#ffb833',
+                stroke: '#5c1f00',
+                size: '22px'
+            },
+            bossDefeat: {
+                fill: '#ffe84d',
+                stroke: '#6e1f00',
+                size: '26px'
+            }
+        };
+        const style = colorMap[kind];
+        const staggerY = this.popupStaggerCount % 3 * 20;
+        this.popupStaggerCount += 1;
+        this.popupStaggerTimer = 0.25;
+        const px = this.hero.x + Phaser.Math.Between(-10, 10);
+        const py = this.hero.y - 96 - staggerY;
+        const txt = this.add.text(px, py, `+${amount}`, {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: style.size,
+            fontStyle: 'bold',
+            color: style.fill,
+            stroke: style.stroke,
+            strokeThickness: 5
+        }).setOrigin(0.5).setScale(0.85).setDepth(26);
+        this.hudCam.ignore(txt);
+        this.tweens.add({
+            targets: txt,
+            y: py - 44,
+            scaleX: 1.08,
+            scaleY: 1.08,
+            alpha: 0,
+            duration: 720,
+            ease: 'Cubic.easeOut',
+            onComplete: ()=>txt.destroy()
+        });
     }
     updateAtmosphere(dt) {
         const style = this.level.theme.atmosphere;
@@ -4983,7 +6315,7 @@ class GameScene extends Phaser.Scene {
             }
             if (!enemy.scored) {
                 enemy.scored = true;
-                this.score += 150;
+                this.awardPoints(20, 'enemy');
             }
             if (enemy.def.bouncy) {
                 enemy.bounceCooldown = 0.26;
@@ -5300,7 +6632,7 @@ class GameScene extends Phaser.Scene {
             }
         }
         if (this.hero.y > this.level.deathY) {
-            this.respawnHeroAtCheckpoint(true);
+            this.handlePitFall();
         }
     }
     checkTreasurePickup() {
@@ -5324,7 +6656,6 @@ class GameScene extends Phaser.Scene {
         this.hasHighBounce = tr.skill === 'highBounce';
         this.hasDash = tr.skill === 'dash';
         this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
-        this.score += 500;
         const fx = this.treasureSprite?.x ?? this.hero.x;
         const fy = this.treasureSprite?.y ?? this.hero.y - 42;
         if (this.treasureSprite) {
@@ -5442,8 +6773,7 @@ class GameScene extends Phaser.Scene {
                     this.updateHpHud();
                     this.showToast('喝到女朋友的奶茶！', '恢复 1 颗爱心，元气满满！', 2.2, 0xd6336c);
                 } else {
-                    this.score += 300;
-                    this.showToast('喝到女朋友的奶茶！', '满血奖励 +300 分！', 2.0, 0xd6336c);
+                    this.showToast('喝到女朋友的奶茶！', '元气满满，继续前进！', 2.0, 0xd6336c);
                 }
             }
         }
@@ -5460,7 +6790,6 @@ class GameScene extends Phaser.Scene {
                 };
                 this.heroHp = this.heroMaxHp;
                 this.updateHpHud();
-                this.score += 200;
                 soundManager.playCheckpoint();
                 this.spawnSparkleBurst(cp.x, cp.y - 70, 12, 0xffe042);
                 this.showToast('存档点已激活！', '生命值已回满，安心向前冲刺吧！', 2.2, 0xd97706);
@@ -5992,7 +7321,7 @@ class GameScene extends Phaser.Scene {
         this.hideDizzyVisuals();
         this.endDashIfActive();
         this.bossHp = Math.max(0, this.bossHp - 1);
-        this.score += 400;
+        this.awardPoints(50, 'boss');
         this.redrawBossBar();
         const heroBody = this.hero.body;
         if (this.hasHighBounce) {
@@ -6034,7 +7363,7 @@ class GameScene extends Phaser.Scene {
     defeatBoss() {
         this.bossPhase = 'defeated';
         this.bossActive = false;
-        this.score += 1000;
+        this.awardPoints(200, 'bossDefeat');
         this.hideDizzyVisuals();
         this.clearSporeDrops();
         this.clearBurrowWarning();
@@ -6071,6 +7400,7 @@ class GameScene extends Phaser.Scene {
         const heroBody = this.hero.body;
         heroBody.setVelocityX(0);
         soundManager.setBgmTempo(1.0);
+        soundManager.fadeOutBgm(0.6);
         soundManager.playVictory();
         vibrate(40);
         const meetX = Phaser.Math.Clamp(this.hero.x + 88, arena.leftWallX + 160, arena.rightWallX - 110);
@@ -6095,8 +7425,7 @@ class GameScene extends Phaser.Scene {
             const stats = this.victoryOverlay.getByName('victoryStats');
             if (stats) {
                 const secs = Math.max(1, Math.round(this.elapsedSeconds));
-                const trName = this.level.treasure.bannerTitle.split(' · ')[0];
-                stats.setText(`用时：${secs} 秒   ·   ${this.hasTreasure ? `已获得${trName} ✦` : '极速通关 ✦'}`);
+                stats.setText(`用时：${secs} 秒  ·  积分：${getPersistentPoints()}  ·  本局金币：${this.runCoins}`);
             }
             this.victoryOverlay.setVisible(true);
             this.victoryOverlay.setAlpha(0);
@@ -6124,7 +7453,7 @@ class GameScene extends Phaser.Scene {
         void this.victoryShown;
     }
     damageHero(pushDir) {
-        if (this.invulnTimer > 0) return;
+        if (this.invulnTimer > 0 || this.screenState === 'gameover') return;
         this.endDashIfActive();
         this.heroHp = Math.max(0, this.heroHp - 1);
         this.updateHpHud();
@@ -6136,14 +7465,105 @@ class GameScene extends Phaser.Scene {
         vibrate(25);
         this.cameras.main.shake(150, 0.008);
         if (this.heroHp <= 0) {
-            this.respawnHeroAtCheckpoint(false);
+            this.handleHeartDepleted(false);
+        } else {
+            this.syncStateSnapshot();
         }
     }
-    respawnHeroAtCheckpoint(fellInPit) {
+    handlePitFall() {
+        if (this.screenState === 'gameover') return;
+        this.endDashIfActive();
+        this.heroHp = Math.max(0, this.heroHp - 1);
+        this.updateHpHud();
+        if (this.heroHp <= 0) {
+            this.handleHeartDepleted(true);
+        } else {
+            soundManager.playHurt();
+            this.respawnHeroAtCheckpoint(true, false);
+            this.syncStateSnapshot();
+        }
+    }
+    handleHeartDepleted(fellInPit) {
+        this.playerLives = Math.max(0, this.playerLives - 1);
+        this.updateLivesHud();
+        if (this.playerLives <= 0) {
+            this.triggerGameOver();
+            return;
+        }
+        this.heroHp = this.heroMaxHp;
+        this.updateHpHud();
+        soundManager.playLoseLife();
+        this.respawnHeroAtCheckpoint(fellInPit, true);
+        this.syncStateSnapshot();
+    }
+    triggerGameOver() {
+        this.screenState = 'gameover';
+        this.endDashIfActive();
+        this.setTouchControlsVisible(false);
+        this.touchLeft = false;
+        this.touchRight = false;
+        this.touchJumpHeld = false;
+        this.touchDashHeld = false;
+        this.hitstopTimer = 0;
+        this.physics.world.resume();
+        this.resetWorldTimeScale();
+        this.ridingPlatform = null;
+        const body = this.hero.body;
+        body.setVelocity(0, 0);
+        body.setAllowGravity(false);
+        if (this.hero.y > this.level.deathY - 40) {
+            this.hero.setPosition(this.respawnPoint.x, this.respawnPoint.y - 6);
+        }
+        this.hero.stop();
+        this.hero.setTexture('hero');
+        this.hero.setAlpha(0.85);
+        this.toastTimer = 0;
+        this.toastContainer.setVisible(false);
+        soundManager.setBgmTempo(1.0);
+        soundManager.fadeOutBgm(0.5);
+        soundManager.playGameOver();
+        vibrate(40);
+        this.refreshGameOverOverlay();
+        this.gameOverOverlay.setVisible(true);
+        this.gameOverOverlay.setAlpha(0);
+        this.tweens.add({
+            targets: this.gameOverOverlay,
+            alpha: 1,
+            duration: 240
+        });
+        this.syncStateSnapshot();
+    }
+    continueWithPoints() {
+        if (this.screenState !== 'gameover') return false;
+        if (!spendPersistentPoints(CONTINUE_POINTS_COST)) {
+            this.refreshGameOverOverlay();
+            return false;
+        }
+        this.playerLives = INITIAL_LIVES;
+        this.heroHp = this.heroMaxHp;
+        this.updateHpHud();
+        this.updateLivesHud();
+        this.updatePointsHud();
+        this.gameOverOverlay.setVisible(false);
+        this.screenState = 'playing';
+        this.setTouchControlsVisible(true);
+        this.respawnHeroAtCheckpoint(false, true, true);
+        soundManager.playBgm(this.level.bgmTrack, 1.0);
+        soundManager.playContinueRevive();
+        this.showToast('积分续命成功！', `消耗 ${CONTINUE_POINTS_COST} 积分，命数回满，从存档点继续！`, 2.6, 0x1f8f3e);
+        this.syncStateSnapshot();
+        return true;
+    }
+    restartFromBeginning() {
+        if (this._restarting) return;
+        this._restarting = true;
+        this.gameOverOverlay.setVisible(false);
+        this.loadLevel(0, false);
+    }
+    respawnHeroAtCheckpoint(fellInPit, lostLife = false, silentToast = false) {
         const arena = this.level.boss.arena;
         const bossCfg = this.level.boss;
         this.endDashIfActive();
-        this.heroHp = this.heroMaxHp;
         this.updateHpHud();
         this.invulnTimer = 1.2;
         this.hurtLockTimer = 0;
@@ -6162,6 +7582,7 @@ class GameScene extends Phaser.Scene {
         this.hero.stop();
         this.hero.setTexture('hero');
         this.hero.setScale(HERO_SCALE);
+        this.hero.setAlpha(1);
         this.hero.setFlipX(false);
         this.syncHeroHitbox();
         const spawnX = this.respawnPoint.x;
@@ -6202,11 +7623,32 @@ class GameScene extends Phaser.Scene {
             this.cameras.main.startFollow(this.hero, true, 0.12, 0.11, -40, 35);
             soundManager.setBgmTempo(1.0);
         }
-        soundManager.playHurt();
-        this.showToast(fellInPit ? this.level.pitFallTitle : '重新振作！', '已在最近存档点复活，继续加油！', 2.0, 0xd9534f);
+        if (!silentToast) {
+            if (lostLife) {
+                this.showToast('失去 1 条命！', `剩余 ${this.playerLives} 条命，已在最近存档点满血复活！`, 2.2, 0xd9534f);
+            } else {
+                this.showToast(fellInPit ? this.level.pitFallTitle : '重新振作！', '扣除 1 颗心，已在最近存档点复活！', 2.0, 0xd9534f);
+            }
+        }
     }
     updateHpHud() {
         this.hpText.setText('♥ '.repeat(this.heroHp).trim() || '♡');
+    }
+    updateLivesHud() {
+        if (this.livesText && this.livesText.active) {
+            this.livesText.setText(`×${this.playerLives}`);
+        }
+    }
+    updatePointsHud() {
+        if (this.hudPointsText && this.hudPointsText.active) {
+            this.hudPointsText.setText(String(getPersistentPoints()));
+        }
+    }
+    setLives(n) {
+        this.playerLives = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0));
+        this.updateLivesHud();
+        this.syncStateSnapshot();
+        return this.playerLives;
     }
     spawnDustBurst(x, y, count, tint) {
         for(let i = 0; i < count; i++){
@@ -6473,6 +7915,8 @@ class GameScene extends Phaser.Scene {
     }
     syncStateSnapshot() {
         const body = this.hero?.body;
+        const muted = soundManager.isMuted();
+        const bgm = soundManager.getCurrentBgm();
         updateGlobalState({
             screen: this.screenState,
             levelIndex: this.level.index,
@@ -6480,9 +7924,15 @@ class GameScene extends Phaser.Scene {
             totalLevels: LEVELS.length,
             levelName: this.level.name,
             score: this.score,
-            lives: this.heroHp,
+            points: getPersistentPoints(),
+            coins: this.runCoins,
+            lives: this.playerLives,
             elapsedSeconds: Math.round(this.elapsedSeconds * 10) / 10,
-            muted: soundManager.isMuted(),
+            muted,
+            audio: {
+                bgm,
+                muted
+            },
             player: {
                 x: Math.round(this.hero?.x ?? 0),
                 y: Math.round(this.hero?.y ?? 0),
@@ -6498,7 +7948,8 @@ class GameScene extends Phaser.Scene {
                 isDashing: this.isDashing,
                 dashCooldown: Math.round(this.dashCooldownTimer * 100) / 100,
                 hp: this.heroHp,
-                maxHp: this.heroMaxHp
+                maxHp: this.heroMaxHp,
+                lives: this.playerLives
             },
             boss: {
                 active: this.bossActive,
@@ -6514,16 +7965,18 @@ class GameScene extends Phaser.Scene {
     }
 }
 
+exports.GameScene = GameScene;
+
 //# sourceURL=src/scenes/GameScene.ts
-    exports.GameScene = GameScene;
     },
     "src/main.ts": (exports, module, __require) => {
 const Phaser = __require("phaser");
+const { soundManager } = __require("src/audio.ts");
 const { LEVELS } = __require("src/levelData.ts");
 const { BootScene } = __require("src/scenes/BootScene.ts");
 const { GameScene } = __require("src/scenes/GameScene.ts");
 const { TitleScene } = __require("src/scenes/TitleScene.ts");
-const { sharedGameState } = __require("src/stateBridge.ts");
+const { addPersistentPoints, INITIAL_LIVES, initPersistentPoints, sharedGameState } = __require("src/stateBridge.ts");
 function enableTileSpriteHardwareRepeat(game) {
     const nodes = game.renderer?.renderNodes;
     const submitter = nodes?.getNode?.('SubmitterTileSprite');
@@ -6546,6 +7999,7 @@ function enableTileSpriteHardwareRepeat(game) {
         }
     };
 }
+void initPersistentPoints();
 const config = {
     type: Phaser.AUTO,
     parent: 'game-container',
@@ -6612,6 +8066,7 @@ window.game = {
     },
     startLevel (levelNumber) {
         const idx = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(levelNumber) - 1));
+        soundManager.unlock();
         const title = phaserGame.scene.getScene('TitleScene');
         if (title && phaserGame.scene.isActive('TitleScene')) {
             title.startLevel(idx + 1);
@@ -6619,12 +8074,14 @@ window.game = {
         }
         const gs = phaserGame.scene.getScene('GameScene');
         if (gs && phaserGame.scene.isActive('GameScene')) {
-            gs.loadLevel(idx);
+            gs.loadLevel(idx, true);
             return;
         }
         phaserGame.scene.start('GameScene', {
             levelIndex: idx,
-            totalScore: 0
+            totalScore: 0,
+            lives: sharedGameState.player.lives ?? INITIAL_LIVES,
+            runCoins: sharedGameState.coins ?? 0
         });
     },
     skipCutscene () {
@@ -6650,6 +8107,19 @@ window.game = {
         if (gs && phaserGame.scene.isActive('GameScene')) {
             gs.collectTreasure();
         }
+    },
+    addPoints (n) {
+        return addPersistentPoints(n);
+    },
+    setLives (n) {
+        const safe = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0));
+        const gs = phaserGame.scene.getScene('GameScene');
+        if (gs && phaserGame.scene.isActive('GameScene')) {
+            return gs.setLives(safe);
+        }
+        sharedGameState.lives = safe;
+        sharedGameState.player.lives = safe;
+        return safe;
     }
 };
 

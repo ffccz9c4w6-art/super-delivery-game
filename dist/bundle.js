@@ -6,6 +6,9 @@
     "src/types.ts": (exports, module, __require) => {
 
 
+//# sourceURL=src/types.ts
+
+
     },
     "src/platform.ts": (exports, module, __require) => {
 const memoryFallback = new Map();
@@ -41,6 +44,9 @@ function vibrate(ms) {
         }
     } catch  {}
 }
+
+
+//# sourceURL=src/platform.ts
 
     exports.saveValue = saveValue;
     exports.loadValue = loadValue;
@@ -81,9 +87,12 @@ function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
 
-    exports.sharedGameState = sharedGameState;
+
+//# sourceURL=src/stateBridge.ts
+
     exports.setGlobalScreen = setGlobalScreen;
     exports.updateGlobalState = updateGlobalState;
+    exports.sharedGameState = sharedGameState;
     },
     "src/audio.ts": (exports, module, __require) => {
 class SoundManager {
@@ -311,6 +320,9 @@ class SoundManager {
     }
 }
 const soundManager = new SoundManager();
+
+
+//# sourceURL=src/audio.ts
 
     exports.soundManager = soundManager;
     },
@@ -809,6 +821,9 @@ const LEVEL_PROPS = [
     }
 ];
 
+
+//# sourceURL=src/levelData.ts
+
     exports.WORLD_WIDTH = WORLD_WIDTH;
     exports.WORLD_HEIGHT = WORLD_HEIGHT;
     exports.DEATH_Y = DEATH_Y;
@@ -1021,6 +1036,9 @@ class BootScene extends Phaser.Scene {
         }
     }
 }
+
+
+//# sourceURL=src/scenes/BootScene.ts
 
     exports.BootScene = BootScene;
     },
@@ -1255,6 +1273,9 @@ class TitleScene extends Phaser.Scene {
     }
 }
 
+
+//# sourceURL=src/scenes/TitleScene.ts
+
     exports.TitleScene = TitleScene;
     },
     "src/scenes/GameScene.ts": (exports, module, __require) => {
@@ -1274,9 +1295,13 @@ const WIND_FRUIT_HITSTOP = 0.08;
 const WIND_FRUIT_SLOWMO_SCALE = 0.3;
 const WIND_FRUIT_SLOWMO_HOLD = 0.6;
 const WIND_FRUIT_SLOWMO_RECOVER = 0.35;
-const TREASURE_BANNER_IN_MS = 300;
+const LETTERBOX_HEIGHT_RATIO = 0.09;
+const LETTERBOX_MIN_HEIGHT = 38;
+const LETTERBOX_MAX_HEIGHT = 82;
+const LETTERBOX_IN_SEC = 0.25;
+const LETTERBOX_OUT_SEC = 0.25;
 const TREASURE_BANNER_HOLD = 3.0;
-const TREASURE_BANNER_OUT_MS = 320;
+const MISSION_BANNER_HOLD = 2.8;
 const GRAVITY = 1580;
 const MOVE_SPEED = 315;
 const JUMP_VEL = -660;
@@ -1310,7 +1335,6 @@ class GameScene extends Phaser.Scene {
     speechContainer;
     speechBg;
     speechText;
-    bossHintText;
     bossExclamation;
     screenState = 'cutscene';
     elapsedSeconds = 0;
@@ -1368,14 +1392,33 @@ class GameScene extends Phaser.Scene {
     bossBarContainer;
     bossBarFill;
     bossHeartsText;
+    bossHintContainer;
     toastContainer;
     toastBg;
     toastTitle;
     toastSub;
+    toastWidth = 220;
     toastTimer = 0;
+    letterboxTopContainer;
+    letterboxTopBg;
+    letterboxBottomContainer;
+    letterboxBottomBg;
     treasureBannerContainer;
-    treasureBannerTimer = 0;
-    treasureBannerInTween;
+    treasureBannerIconBg;
+    treasureBannerIcon;
+    treasureBannerTitle;
+    treasureBannerDivider;
+    treasureBannerSub;
+    missionBannerContainer;
+    missionBannerTitle;
+    missionBannerDivider;
+    missionBannerSub;
+    letterboxMode = 'none';
+    letterboxPhase = 'hidden';
+    letterboxTopProgress = 0;
+    letterboxBottomProgress = 0;
+    letterboxHoldTimer = 0;
+    letterboxBarHeight = 50;
     muteContainer;
     muteIcon;
     touchLeftBtn;
@@ -1424,9 +1467,14 @@ class GameScene extends Phaser.Scene {
         this.bossHasShownDizzyHint = false;
         this.victoryShown = false;
         this.confettiTimer = 0;
+        this.toastWidth = 220;
         this.toastTimer = 0;
-        this.treasureBannerTimer = 0;
-        this.treasureBannerInTween = undefined;
+        this.letterboxMode = 'none';
+        this.letterboxPhase = 'hidden';
+        this.letterboxTopProgress = 0;
+        this.letterboxBottomProgress = 0;
+        this.letterboxHoldTimer = 0;
+        this.letterboxBarHeight = 50;
         this.touchLeft = false;
         this.touchRight = false;
         this.touchJumpHeld = false;
@@ -1711,14 +1759,6 @@ class GameScene extends Phaser.Scene {
             this.speechBg,
             this.speechText
         ]);
-        this.bossHintText = this.add.text(0, 0, '趁现在！踩它的头！', {
-            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '20px',
-            fontStyle: 'bold',
-            color: '#fff45c',
-            stroke: '#6e2800',
-            strokeThickness: 6
-        }).setOrigin(0.5).setDepth(24).setVisible(false);
         this.bossExclamation = this.add.text(0, 0, '!', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '42px',
@@ -1816,19 +1856,37 @@ class GameScene extends Phaser.Scene {
             this.bossBarFill
         ]);
         this.redrawBossBar();
+        this.bossHintContainer = this.add.container(0, 0).setVisible(false);
+        const bossHintBg = this.add.graphics();
+        bossHintBg.fillStyle(0x5a2200, 0.88);
+        bossHintBg.fillRoundedRect(-108, -14, 216, 28, 14);
+        bossHintBg.lineStyle(2, 0xffe066, 0.95);
+        bossHintBg.strokeRoundedRect(-108, -14, 216, 28, 14);
+        const bossHintLabel = this.add.text(0, 0, '⚡ 趁现在！踩它的头！', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '15px',
+            fontStyle: 'bold',
+            color: '#fff45c',
+            stroke: '#4a1b00',
+            strokeThickness: 4
+        }).setOrigin(0.5);
+        this.bossHintContainer.add([
+            bossHintBg,
+            bossHintLabel
+        ]);
         this.toastContainer = this.add.container(0, 0).setVisible(false);
         this.toastBg = this.add.graphics();
-        this.toastTitle = this.add.text(0, -10, '', {
+        this.toastTitle = this.add.text(0, -9, '', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '22px',
+            fontSize: '15px',
             fontStyle: 'bold',
             color: '#ffffff',
             stroke: '#0d5e52',
-            strokeThickness: 5
+            strokeThickness: 4
         }).setOrigin(0.5);
-        this.toastSub = this.add.text(0, 16, '', {
+        this.toastSub = this.add.text(0, 10, '', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '14px',
+            fontSize: '12px',
             fontStyle: 'bold',
             color: '#e8fff9'
         }).setOrigin(0.5);
@@ -1891,61 +1949,91 @@ class GameScene extends Phaser.Scene {
             this.touchJumpHeld = down;
             if (down) soundManager.unlock();
         }, true);
-        this.treasureBannerContainer = this.buildTreasureBanner();
+        this.buildLetterbox();
         this.victoryOverlay = this.buildVictoryOverlay();
         this.hudContainer.add([
             statusGroup,
             this.skillBadgeContainer,
             this.bossBarContainer,
+            this.bossHintContainer,
             this.toastContainer,
-            this.treasureBannerContainer,
-            this.muteContainer,
-            this.cutsceneSkipContainer,
+            this.letterboxBottomContainer,
             this.touchLeftBtn,
             this.touchRightBtn,
             this.touchJumpBtn,
+            this.letterboxTopContainer,
+            this.muteContainer,
+            this.cutsceneSkipContainer,
             this.victoryOverlay
         ]);
     }
-    buildTreasureBanner() {
-        const container = this.add.container(0, 0).setVisible(false);
-        const outerGlow = this.add.graphics();
-        outerGlow.fillStyle(0x5fffe0, 0.24);
-        outerGlow.fillRoundedRect(-186, -52, 372, 104, 28);
-        const card = this.add.graphics();
-        card.fillStyle(0x065c52, 0.96);
-        card.fillRoundedRect(-176, -44, 352, 88, 22);
-        card.fillStyle(0x16a895, 0.45);
-        card.fillRoundedRect(-168, -38, 336, 32, 14);
-        card.lineStyle(4, 0x7affea, 1);
-        card.strokeRoundedRect(-176, -44, 352, 88, 22);
-        card.lineStyle(2, 0xffe97a, 0.9);
-        card.strokeRoundedRect(-170, -38, 340, 76, 17);
-        const iconBg = this.add.circle(-126, 0, 30, 0x7affea, 0.28).setStrokeStyle(2.5, 0xffffff, 0.9);
-        const icon = this.add.image(-126, 0, 'wind_fruit').setScale(0.24);
-        const title = this.add.text(26, -12, '风之果 · 二段跳', {
+    buildLetterbox() {
+        this.letterboxTopContainer = this.add.container(0, 0).setVisible(false);
+        this.letterboxTopBg = this.add.graphics();
+        this.treasureBannerContainer = this.add.container(0, 0).setVisible(false);
+        this.treasureBannerIconBg = this.add.graphics();
+        this.treasureBannerIcon = this.add.image(0, 0, 'wind_fruit').setOrigin(0.5);
+        this.treasureBannerTitle = this.add.text(0, 0, '风之果 · 二段跳', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '26px',
+            fontSize: '20px',
             fontStyle: 'bold',
             color: '#ffffff',
             stroke: '#063d36',
-            strokeThickness: 6
+            strokeThickness: 5
         }).setOrigin(0.5);
-        const sub = this.add.text(26, 19, '获得驭风之力 · 空中再按跳跃腾空！', {
+        this.treasureBannerDivider = this.add.text(0, 0, '｜', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '16px',
+            fontStyle: 'bold',
+            color: '#5fffe0'
+        }).setOrigin(0.5).setVisible(false);
+        this.treasureBannerSub = this.add.text(0, 0, '获得驭风之力 · 空中再按跳跃腾空！', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '13px',
             fontStyle: 'bold',
-            color: '#c8fff5'
+            color: '#b8fff3'
         }).setOrigin(0.5);
-        container.add([
-            outerGlow,
-            card,
-            iconBg,
-            icon,
-            title,
-            sub
+        this.treasureBannerContainer.add([
+            this.treasureBannerIconBg,
+            this.treasureBannerIcon,
+            this.treasureBannerTitle,
+            this.treasureBannerDivider,
+            this.treasureBannerSub
         ]);
-        return container;
+        this.missionBannerContainer = this.add.container(0, 0).setVisible(false);
+        this.missionBannerTitle = this.add.text(0, 0, '第一关：青青草地', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '20px',
+            fontStyle: 'bold',
+            color: '#ffd670',
+            stroke: '#5a2408',
+            strokeThickness: 4
+        }).setOrigin(0.5);
+        this.missionBannerDivider = this.add.text(0, 0, '｜', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '16px',
+            fontStyle: 'bold',
+            color: '#ff9f2e'
+        }).setOrigin(0.5).setVisible(false);
+        this.missionBannerSub = this.add.text(0, 0, '奔跑跳跃前进，寻找传说中的风之果！', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: '#fff4dc'
+        }).setOrigin(0.5);
+        this.missionBannerContainer.add([
+            this.missionBannerTitle,
+            this.missionBannerDivider,
+            this.missionBannerSub
+        ]);
+        this.letterboxTopContainer.add([
+            this.letterboxTopBg,
+            this.treasureBannerContainer,
+            this.missionBannerContainer
+        ]);
+        this.letterboxBottomContainer = this.add.container(0, 0).setVisible(false);
+        this.letterboxBottomBg = this.add.graphics();
+        this.letterboxBottomContainer.add(this.letterboxBottomBg);
     }
     createTouchButton(label, fillColor, shadowColor, onChange, isJump = false) {
         const container = this.add.container(0, 0);
@@ -2079,10 +2167,12 @@ class GameScene extends Phaser.Scene {
             statusGroup.setPosition(leftSafe, topSafe).setScale(statusScale);
         }
         this.skillBadgeContainer.setPosition(leftSafe, topSafe + 70 * statusScale).setScale(statusScale);
-        this.bossBarContainer.setPosition(w / 2, topSafe).setScale(compact ? 0.8 : 1.0);
-        this.toastContainer.setPosition(w / 2, topSafe + (compact ? 78 : 96)).setScale(compact ? 0.82 : 1.0);
-        const bannerScale = Math.min(compact ? 0.78 : 1.0, (w - 32) / 390);
-        this.treasureBannerContainer.setPosition(w / 2, Math.max(topSafe + 92, h * 0.24)).setScale(bannerScale);
+        const bossScale = compact ? 0.8 : 1.0;
+        this.bossBarContainer.setPosition(w / 2, topSafe).setScale(bossScale);
+        this.bossHintContainer.setPosition(w / 2, topSafe + Math.round(56 * bossScale) + (compact ? 16 : 18)).setScale(compact ? 0.84 : 1.0);
+        this.positionToast();
+        this.layoutLetterbox(w, h);
+        this.applyLetterboxPositions();
         this.muteContainer.setPosition(w - (compact ? 32 : 38), topSafe + 22).setScale(compact ? 0.86 : 1.0);
         this.cutsceneSkipContainer.setPosition(w - 80, h - 42).setScale(compact ? 0.88 : 1.0);
         const btnScale = compact ? 0.86 : 1.0;
@@ -2110,19 +2200,224 @@ class GameScene extends Phaser.Scene {
     }
     showToast(title, subtitle, duration = 3.2, color = 0x0b7a6b) {
         this.toastTitle.setText(title);
-        this.toastTitle.setStroke(color === 0x0b8a78 || color === 0x0b7a6b ? '#084c42' : '#5a2408', 5);
+        this.toastTitle.setStroke(color === 0x0b8a78 || color === 0x0b7a6b ? '#084c42' : '#5a2408', 4);
         this.toastSub.setText(subtitle);
-        const w = Math.max(this.toastTitle.width, this.toastSub.width) + 46;
-        const h = subtitle ? 64 : 44;
+        const w = Math.max(this.toastTitle.width, this.toastSub.width) + 28;
+        const h = subtitle ? 44 : 30;
+        this.toastWidth = w;
         this.toastBg.clear();
-        this.toastBg.fillStyle(color, 0.92);
-        this.toastBg.fillRoundedRect(-w / 2, -h / 2, w, h, 18);
-        this.toastBg.lineStyle(3, 0xffffff, 0.95);
-        this.toastBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 18);
-        this.toastTitle.setY(subtitle ? -11 : 0);
-        this.toastSub.setY(15);
+        this.toastBg.fillStyle(color, 0.90);
+        this.toastBg.fillRoundedRect(-w, -h / 2, w, h, 14);
+        this.toastBg.lineStyle(2.5, 0xffffff, 0.92);
+        this.toastBg.strokeRoundedRect(-w, -h / 2, w, h, 14);
+        this.toastTitle.setPosition(-w / 2, subtitle ? -9 : 0);
+        this.toastSub.setPosition(-w / 2, 10);
+        this.positionToast();
         this.toastContainer.setVisible(true);
         this.toastTimer = duration;
+    }
+    positionToast() {
+        const w = this.scale.width;
+        const h = this.scale.height;
+        const compact = h < 460 || w < 640;
+        const leftSafe = compact ? 52 : 18;
+        const topSafe = compact ? 12 : 16;
+        const statusScale = compact ? 0.82 : 1.0;
+        const bossScale = compact ? 0.8 : 1.0;
+        const rightOfMuteX = w - (compact ? 64 : 72);
+        if (this.letterboxPhase !== 'hidden') {
+            const availW = Math.max(180, w * 0.44);
+            const scale = Math.min(compact ? 0.80 : 0.90, availW / Math.max(1, this.toastWidth));
+            this.toastContainer.setPosition(w - (compact ? 14 : 18), this.letterboxBarHeight + (compact ? 24 : 28)).setScale(scale);
+            return;
+        }
+        if (this.bossActive) {
+            const bossRightX = w / 2 + 140 * bossScale + 12;
+            const rightGap = rightOfMuteX - bossRightX;
+            if (rightGap >= 220) {
+                const scale = Math.min(compact ? 0.84 : 0.96, rightGap / Math.max(1, this.toastWidth));
+                this.toastContainer.setPosition(rightOfMuteX, topSafe + (compact ? 20 : 22)).setScale(scale);
+            } else {
+                const availW = Math.max(180, w * 0.44);
+                const scale = Math.min(compact ? 0.80 : 0.90, availW / Math.max(1, this.toastWidth));
+                this.toastContainer.setPosition(w - (compact ? 14 : 18), topSafe + (compact ? 58 : 66)).setScale(scale);
+            }
+            return;
+        }
+        const statusRightX = leftSafe + 212 * statusScale + 12;
+        const availW = Math.max(160, rightOfMuteX - statusRightX);
+        const scale = Math.min(compact ? 0.84 : 0.96, availW / Math.max(1, this.toastWidth));
+        this.toastContainer.setPosition(rightOfMuteX, topSafe + (compact ? 20 : 22)).setScale(scale);
+    }
+    layoutLetterbox(w, h) {
+        const barH = Math.round(Phaser.Math.Clamp(h * LETTERBOX_HEIGHT_RATIO, LETTERBOX_MIN_HEIGHT, LETTERBOX_MAX_HEIGHT));
+        this.letterboxBarHeight = barH;
+        const accentColor = this.letterboxMode === 'mission' ? 0xff9f2e : 0x5fffe0;
+        this.letterboxTopBg.clear();
+        this.letterboxTopBg.fillStyle(0x060b10, 0.95);
+        this.letterboxTopBg.fillRect(0, 0, w, barH);
+        this.letterboxTopBg.fillStyle(accentColor, 0.88);
+        this.letterboxTopBg.fillRect(0, barH - 2, w, 2);
+        this.letterboxBottomBg.clear();
+        this.letterboxBottomBg.fillStyle(0x060b10, 0.95);
+        this.letterboxBottomBg.fillRect(0, 0, w, barH);
+        this.letterboxBottomBg.fillStyle(0x5fffe0, 0.82);
+        this.letterboxBottomBg.fillRect(0, 0, w, 2);
+        const maxContentW = Math.max(240, w - 128);
+        const stacked = barH >= 54;
+        this.treasureBannerContainer.setPosition(w / 2, barH / 2);
+        if (stacked) {
+            const titlePx = Math.round(Phaser.Math.Clamp(barH * 0.34, 18, 24));
+            const subPx = Math.round(Phaser.Math.Clamp(barH * 0.21, 12, 15));
+            const iconR = Math.round(Phaser.Math.Clamp(barH * 0.33, 17, 23));
+            this.treasureBannerTitle.setFontSize(`${titlePx}px`);
+            this.treasureBannerSub.setFontSize(`${subPx}px`);
+            this.treasureBannerDivider.setVisible(false);
+            this.treasureBannerIconBg.clear();
+            this.treasureBannerIconBg.fillStyle(0x5fffe0, 0.22);
+            this.treasureBannerIconBg.fillCircle(0, 0, iconR);
+            this.treasureBannerIconBg.lineStyle(2, 0x9effef, 0.92);
+            this.treasureBannerIconBg.strokeCircle(0, 0, iconR);
+            const textW = Math.max(this.treasureBannerTitle.width, this.treasureBannerSub.width);
+            const iconGap = 12;
+            const totalW = iconR * 2 + iconGap + textW;
+            const iconX = -totalW / 2 + iconR;
+            const textX = -totalW / 2 + iconR * 2 + iconGap + textW / 2;
+            this.treasureBannerIconBg.setPosition(iconX, 0);
+            this.treasureBannerIcon.setPosition(iconX, 0).setScale(iconR * 1.68 / 256);
+            this.treasureBannerTitle.setPosition(textX, -Math.round(barH * 0.17));
+            this.treasureBannerSub.setPosition(textX, Math.round(barH * 0.21));
+            this.treasureBannerContainer.setScale(Math.min(1, maxContentW / Math.max(1, totalW)));
+        } else {
+            const titlePx = Math.round(Phaser.Math.Clamp(barH * 0.40, 15, 20));
+            const subPx = Math.round(Phaser.Math.Clamp(barH * 0.30, 12, 15));
+            const iconR = Math.round(Phaser.Math.Clamp(barH * 0.34, 13, 17));
+            this.treasureBannerTitle.setFontSize(`${titlePx}px`);
+            this.treasureBannerDivider.setFontSize(`${subPx}px`).setVisible(true);
+            this.treasureBannerSub.setFontSize(`${subPx}px`);
+            this.treasureBannerIconBg.clear();
+            this.treasureBannerIconBg.fillStyle(0x5fffe0, 0.22);
+            this.treasureBannerIconBg.fillCircle(0, 0, iconR);
+            this.treasureBannerIconBg.lineStyle(1.8, 0x9effef, 0.92);
+            this.treasureBannerIconBg.strokeCircle(0, 0, iconR);
+            const gap = 9;
+            const iconDia = iconR * 2;
+            const tw = this.treasureBannerTitle.width;
+            const dw = this.treasureBannerDivider.width;
+            const sw = this.treasureBannerSub.width;
+            const totalW = iconDia + gap + tw + gap + dw + gap + sw;
+            let cursor = -totalW / 2;
+            const iconX = cursor + iconR;
+            cursor += iconDia + gap;
+            const titleX = cursor + tw / 2;
+            cursor += tw + gap;
+            const divX = cursor + dw / 2;
+            cursor += dw + gap;
+            const subX = cursor + sw / 2;
+            this.treasureBannerIconBg.setPosition(iconX, 0);
+            this.treasureBannerIcon.setPosition(iconX, 0).setScale(iconR * 1.65 / 256);
+            this.treasureBannerTitle.setPosition(titleX, 0);
+            this.treasureBannerDivider.setPosition(divX, 0);
+            this.treasureBannerSub.setPosition(subX, 0);
+            this.treasureBannerContainer.setScale(Math.min(1, maxContentW / Math.max(1, totalW)));
+        }
+        this.missionBannerContainer.setPosition(w / 2, barH / 2);
+        if (stacked) {
+            const titlePx = Math.round(Phaser.Math.Clamp(barH * 0.33, 17, 23));
+            const subPx = Math.round(Phaser.Math.Clamp(barH * 0.21, 12, 15));
+            this.missionBannerTitle.setFontSize(`${titlePx}px`).setPosition(0, -Math.round(barH * 0.17));
+            this.missionBannerSub.setFontSize(`${subPx}px`).setPosition(0, Math.round(barH * 0.21));
+            this.missionBannerDivider.setVisible(false);
+            const totalW = Math.max(this.missionBannerTitle.width, this.missionBannerSub.width);
+            this.missionBannerContainer.setScale(Math.min(1, maxContentW / Math.max(1, totalW)));
+        } else {
+            const titlePx = Math.round(Phaser.Math.Clamp(barH * 0.38, 15, 19));
+            const subPx = Math.round(Phaser.Math.Clamp(barH * 0.30, 12, 15));
+            this.missionBannerTitle.setFontSize(`${titlePx}px`);
+            this.missionBannerDivider.setFontSize(`${subPx}px`).setVisible(true);
+            this.missionBannerSub.setFontSize(`${subPx}px`);
+            const gap = 8;
+            const tw = this.missionBannerTitle.width;
+            const dw = this.missionBannerDivider.width;
+            const sw = this.missionBannerSub.width;
+            const totalW = tw + gap + dw + gap + sw;
+            let cursor = -totalW / 2;
+            const titleX = cursor + tw / 2;
+            cursor += tw + gap;
+            const divX = cursor + dw / 2;
+            cursor += dw + gap;
+            const subX = cursor + sw / 2;
+            this.missionBannerTitle.setPosition(titleX, 0);
+            this.missionBannerDivider.setPosition(divX, 0);
+            this.missionBannerSub.setPosition(subX, 0);
+            this.missionBannerContainer.setScale(Math.min(1, maxContentW / Math.max(1, totalW)));
+        }
+    }
+    startLetterbox(mode) {
+        if (mode === 'mission' && this.letterboxMode === 'treasure' && this.letterboxPhase !== 'hidden') {
+            return;
+        }
+        if (mode === 'treasure') {
+            this.toastTimer = 0;
+            this.toastContainer.setVisible(false);
+        }
+        this.letterboxMode = mode;
+        this.letterboxPhase = 'in';
+        this.letterboxHoldTimer = mode === 'treasure' ? TREASURE_BANNER_HOLD : MISSION_BANNER_HOLD;
+        this.treasureBannerContainer.setVisible(mode === 'treasure');
+        this.missionBannerContainer.setVisible(mode === 'mission');
+        this.letterboxTopContainer.setVisible(true);
+        this.letterboxBottomContainer.setVisible(mode === 'treasure' || this.letterboxBottomProgress > 0);
+        this.layoutLetterbox(this.scale.width, this.scale.height);
+        this.applyLetterboxPositions();
+    }
+    updateLetterbox(rawDt) {
+        if (this.letterboxPhase === 'hidden') return;
+        const wantBottom = this.letterboxMode === 'treasure';
+        const inRate = 1 / LETTERBOX_IN_SEC;
+        const outRate = 1 / LETTERBOX_OUT_SEC;
+        if (this.letterboxPhase === 'in') {
+            this.letterboxTopProgress = Math.min(1, this.letterboxTopProgress + rawDt * inRate);
+            if (wantBottom) {
+                this.letterboxBottomProgress = Math.min(1, this.letterboxBottomProgress + rawDt * inRate);
+            } else if (this.letterboxBottomProgress > 0) {
+                this.letterboxBottomProgress = Math.max(0, this.letterboxBottomProgress - rawDt * outRate);
+            }
+            const topDone = this.letterboxTopProgress >= 1;
+            const bottomDone = wantBottom ? this.letterboxBottomProgress >= 1 : this.letterboxBottomProgress <= 0;
+            if (topDone && bottomDone) {
+                this.letterboxPhase = 'hold';
+            }
+        } else if (this.letterboxPhase === 'hold') {
+            this.letterboxHoldTimer -= rawDt;
+            if (this.letterboxHoldTimer <= 0) {
+                this.letterboxHoldTimer = 0;
+                this.letterboxPhase = 'out';
+            }
+        } else if (this.letterboxPhase === 'out') {
+            this.letterboxTopProgress = Math.max(0, this.letterboxTopProgress - rawDt * outRate);
+            this.letterboxBottomProgress = Math.max(0, this.letterboxBottomProgress - rawDt * outRate);
+            if (this.letterboxTopProgress <= 0 && this.letterboxBottomProgress <= 0) {
+                this.letterboxPhase = 'hidden';
+                this.letterboxMode = 'none';
+                this.letterboxTopContainer.setVisible(false);
+                this.letterboxBottomContainer.setVisible(false);
+                this.treasureBannerContainer.setVisible(false);
+                this.missionBannerContainer.setVisible(false);
+                this.positionToast();
+                return;
+            }
+        }
+        this.applyLetterboxPositions();
+    }
+    applyLetterboxPositions() {
+        const h = this.scale.height;
+        const barH = this.letterboxBarHeight;
+        const topEase = 1 - Math.pow(1 - this.letterboxTopProgress, 3);
+        const bottomEase = 1 - Math.pow(1 - this.letterboxBottomProgress, 3);
+        this.letterboxTopContainer.setVisible(this.letterboxTopProgress > 0 || this.letterboxPhase !== 'hidden').setPosition(0, -barH * (1 - topEase));
+        const showBottom = this.letterboxBottomProgress > 0 || this.letterboxMode === 'treasure' && this.letterboxPhase !== 'hidden';
+        this.letterboxBottomContainer.setVisible(showBottom).setPosition(0, h - barH * bottomEase);
     }
     startOpeningCutscene() {
         this.screenState = 'cutscene';
@@ -2164,7 +2459,7 @@ class GameScene extends Phaser.Scene {
         this.boss.setPosition(BOSS_ARENA.bossSpawnX, BOSS_ARENA.floorY);
         this.boss.setVelocity(0, 0);
         this.syncBossHitbox('normal');
-        this.showToast('第一关：青青草地', '奔跑跳跃前进，寻找传说中的风之果！', 2.8, 0xe86c1a);
+        this.startLetterbox('mission');
         this.syncStateSnapshot();
     }
     setTouchControlsVisible(visible) {
@@ -2177,27 +2472,11 @@ class GameScene extends Phaser.Scene {
         if (this.toastTimer > 0) {
             this.toastTimer -= rawDt;
             if (this.toastTimer <= 0) {
+                this.toastTimer = 0;
                 this.toastContainer.setVisible(false);
             }
         }
-        if (this.treasureBannerTimer > 0) {
-            this.treasureBannerTimer -= rawDt;
-            if (this.treasureBannerTimer <= 0) {
-                this.treasureBannerTimer = 0;
-                this.tweens.add({
-                    targets: this.treasureBannerContainer,
-                    alpha: 0,
-                    y: this.treasureBannerContainer.y - 18,
-                    duration: TREASURE_BANNER_OUT_MS,
-                    ease: 'Cubic.easeIn',
-                    onComplete: ()=>{
-                        if (this.treasureBannerTimer <= 0 && !this.treasureBannerInTween) {
-                            this.treasureBannerContainer.setVisible(false);
-                        }
-                    }
-                });
-            }
-        }
+        this.updateLetterbox(rawDt);
         if (this.windFruit && this.windFruit.active) {
             const t = this.time.now;
             const bob = Math.sin(t * 0.004) * 11;
@@ -2288,9 +2567,6 @@ class GameScene extends Phaser.Scene {
         }
         if (this.time) {
             this.time.timeScale = safeScale;
-        }
-        if (this.treasureBannerInTween) {
-            this.treasureBannerInTween.timeScale = 1 / safeScale;
         }
     }
     resetWorldTimeScale() {
@@ -2667,32 +2943,7 @@ class GameScene extends Phaser.Scene {
         this.showTreasureBanner();
     }
     showTreasureBanner() {
-        const w = this.scale.width;
-        const h = this.scale.height;
-        const compact = h < 460 || w < 640;
-        const topSafe = compact ? 12 : 16;
-        const targetScale = Math.min(compact ? 0.78 : 1.0, (w - 32) / 390);
-        const targetY = Math.max(topSafe + 92, h * 0.24);
-        this.treasureBannerTimer = 0;
-        this.tweens.killTweensOf(this.treasureBannerContainer);
-        this.treasureBannerContainer.setPosition(w / 2, targetY + 20).setScale(targetScale * 0.42).setAlpha(0).setVisible(true);
-        this.treasureBannerInTween = this.tweens.add({
-            targets: this.treasureBannerContainer,
-            y: targetY,
-            scaleX: targetScale,
-            scaleY: targetScale,
-            alpha: 1,
-            duration: TREASURE_BANNER_IN_MS,
-            ease: 'Back.easeOut',
-            onComplete: ()=>{
-                this.treasureBannerInTween = undefined;
-                this.treasureBannerTimer = TREASURE_BANNER_HOLD;
-            },
-            onStop: ()=>{
-                this.treasureBannerInTween = undefined;
-            }
-        });
-        this.treasureBannerInTween.timeScale = 1 / Math.max(0.05, this.worldTimeScale);
+        this.startLetterbox('treasure');
     }
     updateHeroWindAura(dt) {
         if (!this.hasDoubleJump) {
@@ -2813,7 +3064,7 @@ class GameScene extends Phaser.Scene {
                 this.dizzyStars[i].setVisible(true).setPosition(this.boss.x + Math.cos(angle) * 44, this.boss.y - 152 + Math.sin(angle) * 14);
             }
             if (!this.bossHasShownDizzyHint) {
-                this.bossHintText.setPosition(this.boss.x, this.boss.y - 190).setVisible(true);
+                this.bossHintContainer.setVisible(true);
             }
             if (this.bossTimer <= 0) {
                 this.hideDizzyVisuals();
@@ -2866,7 +3117,7 @@ class GameScene extends Phaser.Scene {
     }
     hideDizzyVisuals() {
         this.dizzyStars.forEach((s)=>s.setVisible(false));
-        this.bossHintText.setVisible(false);
+        this.bossHintContainer.setVisible(false);
     }
     onHeroBossOverlap() {
         if (!this.bossActive || this.bossPhase === 'defeated' || this.bossPhase === 'intro') return;
@@ -3304,6 +3555,9 @@ class GameScene extends Phaser.Scene {
     }
 }
 
+
+//# sourceURL=src/scenes/GameScene.ts
+
     exports.GameScene = GameScene;
     },
     "src/main.ts": (exports, module, __require) => {
@@ -3415,6 +3669,9 @@ window.game = {
         }
     }
 };
+
+
+//# sourceURL=src/main.ts
 
 
     },

@@ -1,13 +1,14 @@
-(() => {
+(function() {
   "use strict";
   const __cache = {};
   const __modules = {
-    "phaser": (exports, module) => { module.exports = globalThis.Phaser; },
-    "src/types.ts": (exports, module, __require) => {
+    "phaser": function(exports, module) { module.exports = globalThis.Phaser; },
+    "src/types.ts": function(exports, module, __require) {
+
 
 //# sourceURL=src/types.ts
     },
-    "src/platform.ts": (exports, module, __require) => {
+    "src/platform.ts": function(exports, module, __require) {
 const memoryFallback = new Map();
 const POINTS_STORAGE_KEY = 'super_delivery_points_v1';
 async function saveValue(key, value) {
@@ -62,16 +63,16 @@ function vibrate(ms) {
     } catch  {}
 }
 
+exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 exports.saveValue = saveValue;
 exports.loadValue = loadValue;
 exports.savePoints = savePoints;
 exports.loadPoints = loadPoints;
 exports.vibrate = vibrate;
-exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 
 //# sourceURL=src/platform.ts
     },
-    "src/stateBridge.ts": (exports, module, __require) => {
+    "src/stateBridge.ts": function(exports, module, __require) {
 const { loadPoints, savePoints } = __require("src/platform.ts");
 const { BgmTrack, GameScreen, GameStateSnapshot } = __require("src/types.ts");
 const INITIAL_LIVES = 3;
@@ -202,6 +203,9 @@ function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
 
+exports.INITIAL_LIVES = INITIAL_LIVES;
+exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
+exports.sharedGameState = sharedGameState;
 exports.onPointsChanged = onPointsChanged;
 exports.initPersistentPoints = initPersistentPoints;
 exports.getPersistentPoints = getPersistentPoints;
@@ -210,13 +214,10 @@ exports.spendPersistentPoints = spendPersistentPoints;
 exports.syncAudioState = syncAudioState;
 exports.setGlobalScreen = setGlobalScreen;
 exports.updateGlobalState = updateGlobalState;
-exports.INITIAL_LIVES = INITIAL_LIVES;
-exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
-exports.sharedGameState = sharedGameState;
 
 //# sourceURL=src/stateBridge.ts
     },
-    "src/audio.ts": (exports, module, __require) => {
+    "src/audio.ts": function(exports, module, __require) {
 const { syncAudioState } = __require("src/stateBridge.ts");
 const { BgmTrack } = __require("src/types.ts");
 const BGM_MASTER_GAIN = 0.20;
@@ -1223,7 +1224,7 @@ exports.soundManager = soundManager;
 
 //# sourceURL=src/audio.ts
     },
-    "src/levelData.ts": (exports, module, __require) => {
+    "src/levelData.ts": function(exports, module, __require) {
 const { CheckpointDef, CoinDef, LevelConfig, MovingPlatformDef, PatrolEnemyDef, PlatformDef, PropDef } = __require("src/types.ts");
 function makeCoinLine(prefix, startX, y, count, spacing = 44) {
     const out = [];
@@ -1761,10 +1762,10 @@ const LEVEL2_COINS = [
     ...makeCoinArc('l2_mud1', 1485, 1785, 980, 922, 72, 5),
     ...makeCoinLine('l2_mud2', 2650, 968, 3, 44),
     ...makeCoinArc('l2_lift', 3140, 3360, 870, 832, 65, 5),
-    ...makeCoinArc('l2_tower1', 3945, 4125, 960, 755, 76, 5),
-    ...makeCoinArc('l2_tower2', 4290, 4450, 720, 515, 76, 5),
-    ...makeCoinArc('l2_tower3', 4610, 4810, 495, 302, 74, 5),
-    ...makeCoinLine('l2_canopy', 4840, 302, 4, 44),
+    ...makeCoinArc('l2_tower1', 3925, 4125, 975, 815, 66, 5),
+    ...makeCoinArc('l2_tower2', 4330, 4610, 795, 625, 68, 5),
+    ...makeCoinArc('l2_tower3', 4790, 5065, 605, 435, 68, 5),
+    ...makeCoinLine('l2_canopy', 5065, 442, 4, 44),
     ...makeCoinArc('l2_chain1', 5560, 5980, 690, 635, 135, 6),
     ...makeCoinArc('l2_chain2', 6080, 6490, 600, 472, 120, 5)
 ];
@@ -2013,32 +2014,50 @@ const LEVELS = [
             {
                 x: 3460,
                 y: 1060,
-                width: 620,
+                width: 1850,
                 height: 280
             },
             {
-                x: 4050,
-                y: 805,
-                width: 440,
-                height: 535
+                x: 4420,
+                y: 965,
+                width: 220,
+                height: 95
             },
             {
-                x: 4380,
-                y: 565,
-                width: 420,
-                height: 44
-            },
-            {
-                x: 4060,
-                y: 365,
-                width: 230,
+                x: 4030,
+                y: 870,
+                width: 360,
                 height: 42
             },
             {
-                x: 4760,
-                y: 350,
-                width: 440,
-                height: 46
+                x: 4470,
+                y: 775,
+                width: 155,
+                height: 34
+            },
+            {
+                x: 4565,
+                y: 680,
+                width: 330,
+                height: 42
+            },
+            {
+                x: 4080,
+                y: 500,
+                width: 235,
+                height: 42
+            },
+            {
+                x: 4940,
+                y: 585,
+                width: 155,
+                height: 34
+            },
+            {
+                x: 5035,
+                y: 490,
+                width: 260,
+                height: 44
             },
             {
                 x: 5310,
@@ -2159,29 +2178,29 @@ const LEVELS = [
             },
             {
                 id: 'swamp_p3',
-                x: 3945,
+                x: 3925,
                 y: 1060,
-                minX: 3860,
-                maxX: 4035,
-                speed: 75,
+                minX: 3925,
+                maxX: 3925,
+                speed: 0,
                 bouncy: true
             },
             {
                 id: 'swamp_p4',
-                x: 4290,
-                y: 805,
-                minX: 4135,
-                maxX: 4430,
-                speed: 90,
+                x: 4335,
+                y: 870,
+                minX: 4305,
+                maxX: 4368,
+                speed: 70,
                 bouncy: true
             },
             {
                 id: 'swamp_p5',
-                x: 4610,
-                y: 565,
-                minX: 4445,
-                maxX: 4745,
-                speed: 95,
+                x: 4780,
+                y: 680,
+                minX: 4605,
+                maxX: 4850,
+                speed: 75,
                 bouncy: true
             },
             {
@@ -2254,8 +2273,8 @@ const LEVELS = [
             },
             {
                 id: 'cp_swamp_canopy',
-                x: 4960,
-                y: 350
+                x: 5165,
+                y: 490
             },
             {
                 id: 'cp_swamp_boss',
@@ -2303,29 +2322,42 @@ const LEVELS = [
                 scale: 1.25
             },
             {
-                x: 4160,
-                y: 805,
+                x: 4140,
+                y: 870,
                 kind: 'glow_mushroom',
                 scale: 1.05
             },
             {
-                x: 4520,
-                y: 565,
+                x: 4650,
+                y: 680,
                 kind: 'glow_mushroom',
                 scale: 0.95,
                 flipX: true
             },
             {
-                x: 4845,
-                y: 350,
+                x: 5080,
+                y: 490,
                 kind: 'glow_mushroom',
                 scale: 1.15
             },
             {
-                x: 5110,
-                y: 350,
+                x: 5235,
+                y: 490,
                 kind: 'glow_mushroom',
                 scale: 0.9
+            },
+            {
+                x: 4840,
+                y: 1060,
+                kind: 'glow_mushroom',
+                scale: 1.0
+            },
+            {
+                x: 5120,
+                y: 1060,
+                kind: 'glow_mushroom',
+                scale: 0.95,
+                flipX: true
             },
             {
                 x: 6020,
@@ -2452,34 +2484,34 @@ const LEVELS = [
                 height: 95
             },
             {
-                x: 4440,
-                y: 608,
+                x: 4615,
+                y: 720,
                 kind: 'vine',
-                height: 120
+                height: 115
             },
             {
-                x: 4720,
-                y: 608,
+                x: 4815,
+                y: 720,
+                kind: 'vine',
+                height: 125
+            },
+            {
+                x: 4180,
+                y: 540,
+                kind: 'vine',
+                height: 100
+            },
+            {
+                x: 5085,
+                y: 532,
+                kind: 'vine',
+                height: 125
+            },
+            {
+                x: 5225,
+                y: 532,
                 kind: 'vine',
                 height: 135
-            },
-            {
-                x: 4130,
-                y: 406,
-                kind: 'vine',
-                height: 110
-            },
-            {
-                x: 4830,
-                y: 394,
-                kind: 'vine',
-                height: 135
-            },
-            {
-                x: 5090,
-                y: 394,
-                kind: 'vine',
-                height: 145
             },
             {
                 x: 6000,
@@ -2515,8 +2547,8 @@ const LEVELS = [
             },
             {
                 id: 'tea_swamp_2',
-                x: 4170,
-                y: 315
+                x: 4195,
+                y: 450
             },
             {
                 id: 'tea_swamp_3',
@@ -2666,15 +2698,15 @@ const LEVELS = [
                 height: 330
             },
             {
-                x: 4835,
+                x: 4810,
                 y: 540,
-                width: 585,
+                width: 610,
                 height: 340
             },
             {
-                x: 5750,
+                x: 5720,
                 y: 530,
-                width: 670,
+                width: 700,
                 height: 350
             },
             {
@@ -2716,19 +2748,19 @@ const LEVELS = [
             {
                 x: 6620,
                 y: 350,
-                width: 340,
+                width: 355,
                 height: 38
             },
             {
-                x: 7280,
+                x: 7265,
                 y: 350,
-                width: 360,
+                width: 390,
                 height: 38
             },
             {
-                x: 7965,
+                x: 7950,
                 y: 350,
-                width: 360,
+                width: 375,
                 height: 38
             },
             {
@@ -2738,9 +2770,9 @@ const LEVELS = [
                 height: 330
             },
             {
-                x: 9975,
+                x: 9950,
                 y: 570,
-                width: 745,
+                width: 770,
                 height: 310
             },
             {
@@ -3110,7 +3142,7 @@ const LEVELS = [
                 startY: 120,
                 floorY: 550,
                 interval: 2.3,
-                warnDuration: 0.6,
+                warnDuration: 0.8,
                 phase: 0,
                 radius: 26
             },
@@ -3121,7 +3153,7 @@ const LEVELS = [
                 startY: 120,
                 floorY: 550,
                 interval: 2.3,
-                warnDuration: 0.6,
+                warnDuration: 0.8,
                 phase: 0.45,
                 radius: 26
             },
@@ -3132,7 +3164,7 @@ const LEVELS = [
                 startY: 120,
                 floorY: 550,
                 interval: 2.3,
-                warnDuration: 0.6,
+                warnDuration: 0.8,
                 phase: 0.9,
                 radius: 26
             },
@@ -3143,7 +3175,7 @@ const LEVELS = [
                 startY: 120,
                 floorY: 550,
                 interval: 2.3,
-                warnDuration: 0.6,
+                warnDuration: 0.8,
                 phase: 1.35,
                 radius: 26
             },
@@ -3154,7 +3186,7 @@ const LEVELS = [
                 startY: 120,
                 floorY: 550,
                 interval: 2.3,
-                warnDuration: 0.6,
+                warnDuration: 0.8,
                 phase: 1.8,
                 radius: 26
             }
@@ -3184,7 +3216,6 @@ function getLevelConfig(index) {
     return LEVELS[clamped];
 }
 
-exports.getLevelConfig = getLevelConfig;
 exports.WORLD_WIDTH = WORLD_WIDTH;
 exports.WORLD_HEIGHT = WORLD_HEIGHT;
 exports.DEATH_Y = DEATH_Y;
@@ -3201,10 +3232,11 @@ exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
 exports.LEVEL_PROPS = LEVEL_PROPS;
 exports.LEVEL1_COINS = LEVEL1_COINS;
 exports.LEVELS = LEVELS;
+exports.getLevelConfig = getLevelConfig;
 
 //# sourceURL=src/levelData.ts
     },
-    "src/scenes/BootScene.ts": (exports, module, __require) => {
+    "src/scenes/BootScene.ts": function(exports, module, __require) {
 const Phaser = __require("phaser");
 class BootScene extends Phaser.Scene {
     constructor(){
@@ -3391,22 +3423,22 @@ class BootScene extends Phaser.Scene {
             g.strokeCircle(22, 22, 13);
             g.lineStyle(2.5, 0x6b3804, 1);
             g.strokeCircle(22, 22, 19);
-            g.lineStyle(3.2, 0x9e5300, 1);
+            g.lineStyle(2.8, 0x5c2804, 1);
             g.beginPath();
-            g.moveTo(16, 13);
-            g.lineTo(22, 20);
-            g.lineTo(28, 13);
             g.moveTo(22, 20);
-            g.lineTo(22, 31);
-            g.moveTo(16.5, 23);
-            g.lineTo(27.5, 23);
-            g.moveTo(16.5, 27);
-            g.lineTo(27.5, 27);
+            g.lineTo(26.5, 11.8);
             g.strokePath();
-            g.lineStyle(1.4, 0xfff3a8, 0.85);
+            g.lineStyle(3.0, 0x5c2804, 1);
             g.beginPath();
-            g.moveTo(16, 12.2);
-            g.lineTo(21.4, 18.8);
+            g.moveTo(13, 20);
+            g.lineTo(31, 20);
+            g.strokePath();
+            g.lineStyle(2.8, 0x5c2804, 1);
+            g.beginPath();
+            g.moveTo(15, 20);
+            g.lineTo(17.5, 31.5);
+            g.lineTo(26.5, 31.5);
+            g.lineTo(29, 20);
             g.strokePath();
             g.generateTexture('p_coin', 44, 44);
             g.destroy();
@@ -3658,7 +3690,7 @@ exports.BootScene = BootScene;
 
 //# sourceURL=src/scenes/BootScene.ts
     },
-    "src/scenes/TitleScene.ts": (exports, module, __require) => {
+    "src/scenes/TitleScene.ts": function(exports, module, __require) {
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { LEVELS } = __require("src/levelData.ts");
@@ -3979,7 +4011,7 @@ exports.TitleScene = TitleScene;
 
 //# sourceURL=src/scenes/TitleScene.ts
     },
-    "src/scenes/GameScene.ts": (exports, module, __require) => {
+    "src/scenes/GameScene.ts": function(exports, module, __require) {
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { getLevelConfig, LEVELS } = __require("src/levelData.ts");
@@ -5470,7 +5502,7 @@ class GameScene extends Phaser.Scene {
         const pts = getPersistentPoints();
         const canContinue = pts >= CONTINUE_POINTS_COST;
         const deficit = Math.max(0, CONTINUE_POINTS_COST - pts);
-        this.gameOverStatsText.setText(`当前积分：${pts}   ·   本局金币：${this.runCoins} 枚`);
+        this.gameOverStatsText.setText(`当前积分：${pts}   ·   本局小费：${this.runCoins} 枚`);
         this.continueBtnBg.clear();
         if (canContinue) {
             this.continueBtnBg.fillStyle(0x1f8f3e, 1);
@@ -5493,7 +5525,7 @@ class GameScene extends Phaser.Scene {
         this.victoryOverlay.setVisible(false);
         const scoreTxt = this.allClearOverlay.getByName('allClearScore');
         if (scoreTxt) {
-            scoreTxt.setText(`当前总积分：${getPersistentPoints()}   ·   本局金币：${this.runCoins} 枚`);
+            scoreTxt.setText(`当前总积分：${getPersistentPoints()}   ·   本局小费：${this.runCoins} 枚`);
         }
         this.allClearOverlay.setVisible(true);
         this.allClearOverlay.setAlpha(0);
@@ -7425,7 +7457,7 @@ class GameScene extends Phaser.Scene {
             const stats = this.victoryOverlay.getByName('victoryStats');
             if (stats) {
                 const secs = Math.max(1, Math.round(this.elapsedSeconds));
-                stats.setText(`用时：${secs} 秒  ·  积分：${getPersistentPoints()}  ·  本局金币：${this.runCoins}`);
+                stats.setText(`用时：${secs} 秒  ·  积分：${getPersistentPoints()}  ·  本局小费：${this.runCoins}`);
             }
             this.victoryOverlay.setVisible(true);
             this.victoryOverlay.setAlpha(0);
@@ -7969,7 +8001,7 @@ exports.GameScene = GameScene;
 
 //# sourceURL=src/scenes/GameScene.ts
     },
-    "src/main.ts": (exports, module, __require) => {
+    "src/main.ts": function(exports, module, __require) {
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { LEVELS } = __require("src/levelData.ts");
@@ -8122,6 +8154,7 @@ window.game = {
         return safe;
     }
 };
+
 
 //# sourceURL=src/main.ts
     },

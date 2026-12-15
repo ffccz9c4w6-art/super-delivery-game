@@ -5,6 +5,7 @@
     "phaser": function(exports, module) { module.exports = globalThis.Phaser; },
     "src/types.ts": function(exports, module, __require) {
 
+
 //# sourceURL=src/types.ts
     },
     "src/platform.ts": function(exports, module, __require) {
@@ -62,12 +63,13 @@ function vibrate(ms) {
     } catch  {}
 }
 
+
+exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 exports.saveValue = saveValue;
 exports.loadValue = loadValue;
 exports.savePoints = savePoints;
 exports.loadPoints = loadPoints;
 exports.vibrate = vibrate;
-exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 
 //# sourceURL=src/platform.ts
     },
@@ -202,6 +204,10 @@ function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
 
+
+exports.INITIAL_LIVES = INITIAL_LIVES;
+exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
+exports.sharedGameState = sharedGameState;
 exports.onPointsChanged = onPointsChanged;
 exports.initPersistentPoints = initPersistentPoints;
 exports.getPersistentPoints = getPersistentPoints;
@@ -210,9 +216,6 @@ exports.spendPersistentPoints = spendPersistentPoints;
 exports.syncAudioState = syncAudioState;
 exports.setGlobalScreen = setGlobalScreen;
 exports.updateGlobalState = updateGlobalState;
-exports.INITIAL_LIVES = INITIAL_LIVES;
-exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
-exports.sharedGameState = sharedGameState;
 
 //# sourceURL=src/stateBridge.ts
     },
@@ -1337,6 +1340,7 @@ class SoundManager {
 }
 const soundManager = new SoundManager();
 
+
 exports.soundManager = soundManager;
 
 //# sourceURL=src/audio.ts
@@ -1998,7 +2002,7 @@ const LEVELS = [
                 floorY: 580,
                 bossSpawnX: 12140,
                 girlfriendBalconyX: 12325,
-                girlfriendBalconyY: 430
+                girlfriendBalconyY: 400
             }
         },
         platforms: [
@@ -2136,7 +2140,7 @@ const LEVELS = [
             },
             {
                 x: 12240,
-                y: 430,
+                y: 400,
                 width: 175,
                 height: 36
             }
@@ -3788,7 +3792,7 @@ function getLevelConfig(index) {
     return LEVELS[clamped];
 }
 
-exports.getLevelConfig = getLevelConfig;
+
 exports.WORLD_WIDTH = WORLD_WIDTH;
 exports.WORLD_HEIGHT = WORLD_HEIGHT;
 exports.DEATH_Y = DEATH_Y;
@@ -3805,6 +3809,7 @@ exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
 exports.LEVEL_PROPS = LEVEL_PROPS;
 exports.LEVEL1_COINS = LEVEL1_COINS;
 exports.LEVELS = LEVELS;
+exports.getLevelConfig = getLevelConfig;
 
 //# sourceURL=src/levelData.ts
     },
@@ -4266,6 +4271,7 @@ class BootScene extends Phaser.Scene {
     }
 }
 
+
 exports.BootScene = BootScene;
 
 //# sourceURL=src/scenes/BootScene.ts
@@ -4586,6 +4592,7 @@ class TitleScene extends Phaser.Scene {
         this.bootsSprite.rotation = Math.sin(this.animTime * 2.1 + 2.2) * 0.08;
     }
 }
+
 
 exports.TitleScene = TitleScene;
 
@@ -7580,7 +7587,9 @@ class GameScene extends Phaser.Scene {
             } else {
                 this.boss.rotation += this.bossDir * 14 * dt;
             }
-            if (this.bossDir < 0 && this.boss.x <= arena.leftWallX + 76 || this.bossDir > 0 && this.boss.x >= arena.rightWallX - 76) {
+            const hitWallLine = this.bossDir < 0 && this.boss.x <= arena.leftWallX + 76 || this.bossDir > 0 && this.boss.x >= arena.rightWallX - 76;
+            const blockedByObstacle = this.bossTimer < 3.85 && (this.bossDir > 0 && body.blocked.right || this.bossDir < 0 && body.blocked.left);
+            if (hitWallLine || blockedByObstacle) {
                 this.onBossHitWall(this.bossDir < 0 ? 'left' : 'right');
             }
         } else if (this.bossPhase === 'dizzy') {
@@ -8745,6 +8754,7 @@ class GameScene extends Phaser.Scene {
         });
     }
 }
+
 
 exports.GameScene = GameScene;
 

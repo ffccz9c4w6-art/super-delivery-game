@@ -6,6 +6,7 @@
     "src/types.ts": function(exports, module, __require) {
 
 
+
 //# sourceURL=src/types.ts
     },
     "src/platform.ts": function(exports, module, __require) {
@@ -62,6 +63,8 @@ function vibrate(ms) {
         }
     } catch  {}
 }
+
+
 
 exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 exports.saveValue = saveValue;
@@ -203,6 +206,8 @@ function setGlobalScreen(screen) {
 function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
+
+
 
 exports.INITIAL_LIVES = INITIAL_LIVES;
 exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
@@ -1470,6 +1475,8 @@ class SoundManager {
 }
 const soundManager = new SoundManager();
 
+
+
 exports.soundManager = soundManager;
 
 //# sourceURL=src/audio.ts
@@ -2016,8 +2023,23 @@ const LEVEL2_COINS = [
     ...makeCoinArc('l2_tower2', 4330, 4610, 795, 625, 68, 5),
     ...makeCoinArc('l2_tower3', 4790, 5065, 605, 435, 68, 5),
     ...makeCoinLine('l2_canopy', 5065, 442, 4, 44),
-    ...makeCoinArc('l2_chain1', 5560, 5980, 690, 635, 135, 6),
-    ...makeCoinArc('l2_chain2', 6080, 6490, 600, 472, 120, 5)
+    ...makeCoinArc('l2_chain1', 5560, 5980, 690, 635, 135, 6).slice(0, 5),
+    {
+        id: 'l2_chain1_6',
+        x: 5900,
+        y: 635
+    },
+    {
+        id: 'l2_chain2_1',
+        x: 6000,
+        y: 600
+    },
+    ...makeCoinArc('l2_chain2', 6080, 6490, 600, 472, 120, 5).slice(1, 4),
+    {
+        id: 'l2_chain2_5',
+        x: 6335,
+        y: 512
+    }
 ];
 const LEVEL3_COINS = [
     ...makeCoinLine('l3_open', 520, 544, 4, 44),
@@ -3195,14 +3217,14 @@ const LEVELS = [
                 height: 560
             },
             {
-                x: 5950,
+                x: 5870,
                 y: 690,
                 width: 190,
                 height: 46
             },
             {
-                x: 6455,
-                y: 520,
+                x: 6300,
+                y: 560,
                 width: 200,
                 height: 46
             },
@@ -3343,19 +3365,19 @@ const LEVELS = [
             },
             {
                 id: 'swamp_p7',
-                x: 6045,
+                x: 5965,
                 y: 690,
-                minX: 5990,
-                maxX: 6100,
+                minX: 5910,
+                maxX: 6020,
                 speed: 65,
                 bouncy: true
             },
             {
                 id: 'swamp_p8',
-                x: 6555,
-                y: 520,
-                minX: 6495,
-                maxX: 6615,
+                x: 6400,
+                y: 560,
+                minX: 6345,
+                maxX: 6490,
                 speed: 70,
                 bouncy: true
             },
@@ -3489,14 +3511,14 @@ const LEVELS = [
                 flipX: true
             },
             {
-                x: 6020,
+                x: 5940,
                 y: 690,
                 kind: 'glow_mushroom',
                 scale: 0.85
             },
             {
-                x: 6525,
-                y: 520,
+                x: 6375,
+                y: 560,
                 kind: 'glow_mushroom',
                 scale: 0.9
             },
@@ -3643,14 +3665,14 @@ const LEVELS = [
                 height: 135
             },
             {
-                x: 6000,
+                x: 5920,
                 y: 734,
                 kind: 'vine',
                 height: 110
             },
             {
-                x: 6520,
-                y: 564,
+                x: 6370,
+                y: 604,
                 kind: 'vine',
                 height: 125
             },
@@ -4345,6 +4367,8 @@ function getLevelConfig(index) {
     return LEVELS[clamped];
 }
 
+
+
 exports.WORLD_WIDTH = WORLD_WIDTH;
 exports.WORLD_HEIGHT = WORLD_HEIGHT;
 exports.DEATH_Y = DEATH_Y;
@@ -4834,6 +4858,8 @@ class BootScene extends Phaser.Scene {
     }
 }
 
+
+
 exports.BootScene = BootScene;
 
 //# sourceURL=src/scenes/BootScene.ts
@@ -5154,6 +5180,8 @@ class TitleScene extends Phaser.Scene {
         this.bootsSprite.rotation = Math.sin(this.animTime * 2.1 + 2.2) * 0.08;
     }
 }
+
+
 
 exports.TitleScene = TitleScene;
 
@@ -9784,6 +9812,8 @@ class GameScene extends Phaser.Scene {
     }
 }
 
+
+
 exports.GameScene = GameScene;
 
 //# sourceURL=src/scenes/GameScene.ts
@@ -9941,6 +9971,8 @@ window.game = {
         return safe;
     }
 };
+
+
 
 //# sourceURL=src/main.ts
     },

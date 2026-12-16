@@ -5,6 +5,7 @@
     "phaser": function(exports, module) { module.exports = globalThis.Phaser; },
     "src/types.ts": function(exports, module, __require) {
 
+
 //# sourceURL=src/types.ts
     },
     "src/platform.ts": function(exports, module, __require) {
@@ -121,7 +122,6 @@ exports.loadScooterUnlocked = loadScooterUnlocked;
 exports.vibrate = vibrate;
 exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 exports.SCOOTER_UNLOCKED_KEY = SCOOTER_UNLOCKED_KEY;
-
 //# sourceURL=src/platform.ts
     },
     "src/stateBridge.ts": function(exports, module, __require) {
@@ -133,7 +133,7 @@ const sharedGameState = {
     screen: 'title',
     levelIndex: 0,
     levelNumber: 1,
-    totalLevels: 9,
+    totalLevels: 10,
     levelName: '上海·外滩晨跑',
     score: 0,
     points: 0,
@@ -161,6 +161,8 @@ const sharedGameState = {
         hasFireball: false,
         hasMagnet: false,
         magnetActive: false,
+        hasStarflight: false,
+        flying: false,
         hasTreasure: false,
         activeSkill: null,
         isDashing: false,
@@ -335,7 +337,6 @@ exports.updateGlobalState = updateGlobalState;
 exports.INITIAL_LIVES = INITIAL_LIVES;
 exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
 exports.sharedGameState = sharedGameState;
-
 //# sourceURL=src/stateBridge.ts
     },
     "src/audio.ts": function(exports, module, __require) {
@@ -1522,6 +1523,124 @@ const BGM_TRACKS = {
             2,
             0
         ]
+    },
+    home: {
+        name: 'home',
+        bpm: 100,
+        leadType: 'triangle',
+        leadGain: 0.44,
+        leadDecay: 0.44,
+        leadFilterHz: 2150,
+        bassType: 'sine',
+        bassGain: 0.42,
+        bassDecay: 0.40,
+        kickFreqStart: 112,
+        kickFreqEnd: 42,
+        kickGain: 0.22,
+        hatGain: 0.055,
+        hatFilterHz: 3800,
+        melody: [
+            72,
+            0,
+            74,
+            76,
+            79,
+            0,
+            81,
+            0,
+            79,
+            76,
+            74,
+            0,
+            76,
+            0,
+            72,
+            0,
+            74,
+            0,
+            76,
+            79,
+            84,
+            0,
+            81,
+            79,
+            76,
+            74,
+            72,
+            74,
+            72,
+            0,
+            0,
+            0
+        ],
+        bass: [
+            48,
+            0,
+            55,
+            0,
+            52,
+            0,
+            55,
+            0,
+            57,
+            0,
+            52,
+            0,
+            50,
+            0,
+            55,
+            0,
+            53,
+            0,
+            57,
+            0,
+            48,
+            0,
+            52,
+            0,
+            50,
+            0,
+            55,
+            0,
+            48,
+            0,
+            55,
+            0
+        ],
+        drums: [
+            1,
+            0,
+            0,
+            2,
+            0,
+            0,
+            2,
+            0,
+            1,
+            0,
+            2,
+            0,
+            1,
+            0,
+            2,
+            0,
+            1,
+            0,
+            0,
+            2,
+            1,
+            0,
+            2,
+            0,
+            1,
+            0,
+            2,
+            0,
+            1,
+            0,
+            0,
+            0
+        ]
     }
 };
 function midiToHz(midi) {
@@ -2085,7 +2204,6 @@ class SoundManager {
 const soundManager = new SoundManager();
 
 exports.soundManager = soundManager;
-
 //# sourceURL=src/audio.ts
     },
     "src/levelData.ts": function(exports, module, __require) {
@@ -2733,6 +2851,20 @@ const LEVEL_XIAN_COINS = [
     ...makeCoinLine('xa_mag_upper', 7860, 370, 4, 44),
     ...makeCoinArc('xa_mag_chasm', 9140, 9330, 455, 415, 55, 4),
     ...makeCoinLine('xa_mag_end', 9620, 385, 4, 44)
+];
+const LEVEL_WENZHOU_COINS = [
+    ...makeCoinLine('wz_open', 460, 654, 4, 44),
+    ...makeCoinLine('wz_awning1', 800, 564, 3, 44),
+    ...makeCoinArc('wz_gap1', 1240, 1460, 640, 620, 62, 4),
+    ...makeCoinLine('wz_banyan1', 1730, 539, 4, 44),
+    ...makeCoinArc('wz_gap2', 2300, 2520, 620, 600, 62, 4),
+    ...makeCoinLine('wz_market', 2920, 519, 3, 44),
+    ...makeCoinLine('wz_plaza', 4840, 594, 3, 44),
+    ...makeCoinArc('wz_practice', 5500, 5820, 560, 560, 90, 4),
+    ...makeCoinArc('wz_river1', 6260, 6760, 520, 500, 120, 5),
+    ...makeCoinArc('wz_river2', 7400, 8000, 480, 460, 130, 5),
+    ...makeCoinArc('wz_river3', 8720, 9420, 460, 480, 145, 6),
+    ...makeCoinArc('wz_river4', 10080, 10640, 500, 540, 115, 5)
 ];
 const LEVELS = [
     {
@@ -6606,6 +6738,352 @@ const LEVELS = [
             }
         ],
         coins: LEVEL_XIAN_COINS
+    },
+    {
+        index: 9,
+        number: 10,
+        name: '温州·老城决战',
+        bgmTrack: 'home',
+        displayTitle: '第十关 · 温州·老城决战',
+        missionTitle: '第十关：温州·老城决战',
+        missionSub: '穿行温州老街寻得星辰之心，展翼飞越瓯江决战江心屿！',
+        victorySub: '击败烬鳞巨龙，瓯江两岸灯火璀璨！',
+        victoryExtraLine: '小美把奶茶店开回了温州老街。第一季 · 完结——谢谢你一路送过来！',
+        pitFallTitle: '掉进瓯江水里啦！',
+        worldWidth: 12500,
+        worldHeight: 1000,
+        deathY: 980,
+        heroStart: {
+            x: 180,
+            y: 700
+        },
+        girlfriendCutsceneStart: {
+            x: 355,
+            y: 700
+        },
+        preBossRespawn: {
+            x: 11180,
+            y: 684
+        },
+        theme: {
+            bgHex: '#2c3d59',
+            skyTint: 0xffd7a8,
+            hillsTexture: 'wz_skyline',
+            hillsTint: 0xfff0d8,
+            groundTexture: 'wz_stone_tile',
+            groundTint: 0xffffff,
+            propTint: 0xffffff,
+            earthFill: 0x3b3530,
+            earthEdge: 0xe6b873,
+            movingAccent: 0xffe066,
+            gateFill: 0x5c3424,
+            gateBand: 0xffc857,
+            gateBorder: 0x26120a,
+            atmosphere: 'gold_motes',
+            skyOverlayColor: 0xe69545,
+            skyOverlayAlpha: 0.14,
+            waterColor: 0x183c59,
+            waterRippleColor: 0xffd685,
+            waterY: 855
+        },
+        treasure: {
+            id: 'star_heart',
+            skill: 'starflight',
+            texture: 'star_heart',
+            scale: 0.082,
+            x: 5000,
+            y: 560,
+            respawnX: 4720,
+            respawnY: 624,
+            worldLabel: '✦ 星辰之心 ✦',
+            bannerTitle: '星辰之心 · 星辰飞行',
+            bannerSub: '按住跳跃自由飞翔 · 空中按 J / 冲键 瞬息冲刺！',
+            badgeText: '✦ 星辰之心 · 星辰飞行',
+            primaryColor: 0xffe066,
+            secondaryColor: 0xff9f2e,
+            badgeFill: 0x4a296b,
+            badgeBorder: 0xfff099,
+            flashRgb: [
+                255,
+                238,
+                175
+            ],
+            titleStroke: '#381a54',
+            subColor: '#fff5cc'
+        },
+        enemyKind: 'river_lantern',
+        boss: {
+            kind: 'dragon',
+            name: '烬鳞巨龙',
+            texture: 'dragon',
+            scale: 0.215,
+            hp: 5,
+            cutsceneLine: '瓯江之上无人敢逆本座！小丫头，跟本座回江心屿！',
+            heroReplyLine: '烬鳞巨龙站住！温州老街我罩定了！',
+            introLine: '瓯江的风浪都归本座管！小丫头，本座要了！',
+            toastTitle: '季终首领战：烬鳞巨龙！',
+            toastSub: '飞行闪避余烬火雨与低空俯冲，趁巨龙落地震晕时踩上去！',
+            weakHint: '⚡ 巨龙落地震晕啦！快踩它全身任意部位！',
+            hitToastSub: '好身手！继续飞翔躲开余烬火雨与俯冲！',
+            arena: {
+                triggerX: 11460,
+                leftWallX: 11360,
+                rightWallX: 12420,
+                floorY: 700,
+                bossSpawnX: 12020,
+                girlfriendBalconyX: 12310,
+                girlfriendBalconyY: 440
+            }
+        },
+        platforms: [
+            {
+                x: 0,
+                y: 700,
+                width: 1280,
+                height: 320
+            },
+            {
+                x: 760,
+                y: 610,
+                width: 220,
+                height: 36
+            },
+            {
+                x: 1420,
+                y: 680,
+                width: 920,
+                height: 340
+            },
+            {
+                x: 1680,
+                y: 585,
+                width: 280,
+                height: 36
+            },
+            {
+                x: 2480,
+                y: 660,
+                width: 940,
+                height: 360
+            },
+            {
+                x: 2860,
+                y: 565,
+                width: 260,
+                height: 36
+            },
+            {
+                x: 3560,
+                y: 680,
+                width: 880,
+                height: 340
+            },
+            {
+                x: 3860,
+                y: 585,
+                width: 240,
+                height: 36
+            },
+            {
+                x: 4580,
+                y: 640,
+                width: 960,
+                height: 380
+            },
+            {
+                x: 5780,
+                y: 640,
+                width: 420,
+                height: 380
+            },
+            {
+                x: 6820,
+                y: 620,
+                width: 520,
+                height: 42
+            },
+            {
+                x: 8060,
+                y: 580,
+                width: 580,
+                height: 42
+            },
+            {
+                x: 9500,
+                y: 620,
+                width: 520,
+                height: 42
+            },
+            {
+                x: 10700,
+                y: 700,
+                width: 660,
+                height: 320
+            },
+            {
+                x: 11340,
+                y: 700,
+                width: 1160,
+                height: 320
+            },
+            {
+                x: 12215,
+                y: 440,
+                width: 185,
+                height: 36
+            }
+        ],
+        movingPlatforms: [],
+        mudZones: [],
+        enemies: [
+            {
+                id: 'rl_p1',
+                x: 1020,
+                y: 700,
+                minX: 860,
+                maxX: 1180,
+                speed: 92
+            },
+            {
+                id: 'rl_p2',
+                x: 2040,
+                y: 680,
+                minX: 1820,
+                maxX: 2240,
+                speed: 96
+            },
+            {
+                id: 'rl_p3',
+                x: 3120,
+                y: 660,
+                minX: 2920,
+                maxX: 3320,
+                speed: 98
+            },
+            {
+                id: 'rl_p4',
+                x: 7130,
+                y: 620,
+                minX: 7010,
+                maxX: 7270,
+                speed: 90
+            },
+            {
+                id: 'rl_p5',
+                x: 8420,
+                y: 580,
+                minX: 8220,
+                maxX: 8560,
+                speed: 94
+            },
+            {
+                id: 'rl_p6',
+                x: 9800,
+                y: 620,
+                minX: 9690,
+                maxX: 9950,
+                speed: 96
+            }
+        ],
+        checkpoints: [
+            {
+                id: 'cp_wz_1',
+                x: 2660,
+                y: 660
+            },
+            {
+                id: 'cp_wz_treasure',
+                x: 4720,
+                y: 640
+            },
+            {
+                id: 'cp_wz_river1',
+                x: 6940,
+                y: 620
+            },
+            {
+                id: 'cp_wz_river2',
+                x: 9620,
+                y: 620
+            },
+            {
+                id: 'cp_wz_boss',
+                x: 11180,
+                y: 700
+            }
+        ],
+        props: [],
+        themeProps: [
+            {
+                x: 1820,
+                y: 680,
+                kind: 'image',
+                texture: 'banyan',
+                scale: 0.19,
+                depth: 2
+            },
+            {
+                x: 5000,
+                y: 640,
+                kind: 'image',
+                texture: 'banyan',
+                scale: 0.21,
+                flipX: true,
+                depth: 2
+            },
+            {
+                x: 6510,
+                y: 868,
+                kind: 'image',
+                texture: 'lantern_boat',
+                scale: 0.16,
+                depth: 1
+            },
+            {
+                x: 9070,
+                y: 868,
+                kind: 'image',
+                texture: 'lantern_boat',
+                scale: 0.165,
+                flipX: true,
+                depth: 1
+            },
+            {
+                x: 11260,
+                y: 700,
+                kind: 'image',
+                texture: 'twin_pagoda',
+                scale: 0.21,
+                depth: 2
+            },
+            {
+                x: 12260,
+                y: 700,
+                kind: 'image',
+                texture: 'tea_shop',
+                scale: 0.16,
+                depth: 3
+            }
+        ],
+        hazards: [],
+        milkTeas: [
+            {
+                id: 'tea_wz_1',
+                x: 3980,
+                y: 510
+            },
+            {
+                id: 'tea_wz_2',
+                x: 8350,
+                y: 525
+            },
+            {
+                id: 'tea_wz_3',
+                x: 10940,
+                y: 645
+            }
+        ],
+        coins: LEVEL_WENZHOU_COINS
     }
 ];
 function getLevelConfig(index) {
@@ -6630,7 +7108,6 @@ exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
 exports.LEVEL_PROPS = LEVEL_PROPS;
 exports.LEVEL1_COINS = LEVEL1_COINS;
 exports.LEVELS = LEVELS;
-
 //# sourceURL=src/levelData.ts
     },
     "src/scenes/BootScene.ts": function(exports, module, __require) {
@@ -6658,7 +7135,7 @@ class BootScene extends Phaser.Scene {
         barBg.lineStyle(3, 0x6b3410, 1);
         barBg.strokeRoundedRect(width / 2 - 140, height / 2 + 8, 280, 22, 11);
         const barFill = this.add.graphics();
-        const loadingText = this.add.text(width / 2, height / 2 + 48, '正在准备九大关卡...', {
+        const loadingText = this.add.text(width / 2, height / 2 + 48, '正在准备十大关卡...', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '18px',
             fontStyle: 'bold',
@@ -6685,6 +7162,7 @@ class BootScene extends Phaser.Scene {
         this.load.image('hz_skyline', 'assets/backgrounds/hz_skyline.png');
         this.load.image('hb_skyline', 'assets/backgrounds/hb_skyline.png');
         this.load.image('xa_skyline', 'assets/backgrounds/xa_skyline.png');
+        this.load.image('wz_skyline', 'assets/backgrounds/wz_skyline.png');
         this.load.image('grass_tile', 'assets/sprites/grass_tile.png');
         this.load.image('street_tile', 'assets/sprites/street_tile.png');
         this.load.image('cq_stone_tile', 'assets/sprites/cq_stone_tile.png');
@@ -6692,6 +7170,7 @@ class BootScene extends Phaser.Scene {
         this.load.image('hz_stone_tile', 'assets/sprites/hz_stone_tile.png');
         this.load.image('hb_ice_tile', 'assets/sprites/hb_ice_tile.png');
         this.load.image('xa_brick_tile', 'assets/sprites/xa_brick_tile.png');
+        this.load.image('wz_stone_tile', 'assets/sprites/wz_stone_tile.png');
         this.load.image('lamp', 'assets/sprites/lamp.png');
         this.load.image('bus_stop', 'assets/sprites/bus_stop.png');
         this.load.image('stall', 'assets/sprites/stall.png');
@@ -6743,6 +7222,15 @@ class BootScene extends Phaser.Scene {
         this.load.image('terra_general', 'assets/sprites/terra_general.png');
         this.load.image('terra_general_dizzy', 'assets/sprites/terra_general_dizzy.png');
         this.load.image('magnet_stone', 'assets/sprites/magnet_stone.png');
+        this.load.image('tea_shop', 'assets/sprites/tea_shop.png');
+        this.load.image('twin_pagoda', 'assets/sprites/twin_pagoda.png');
+        this.load.image('dragon', 'assets/sprites/dragon.png');
+        this.load.image('dragon_dizzy', 'assets/sprites/dragon_dizzy.png');
+        this.load.image('river_lantern', 'assets/sprites/river_lantern.png');
+        this.load.image('river_lantern_dizzy', 'assets/sprites/river_lantern_dizzy.png');
+        this.load.image('star_heart', 'assets/sprites/star_heart.png');
+        this.load.image('banyan', 'assets/sprites/banyan.png');
+        this.load.image('lantern_boat', 'assets/sprites/lantern_boat.png');
         this.load.image('hero', 'assets/sprites/hero.png');
         this.load.image('hero_ride', 'assets/sprites/hero_ride.png');
         this.load.image('girlfriend', 'assets/sprites/girlfriend.png');
@@ -7154,6 +7642,24 @@ class BootScene extends Phaser.Scene {
             g.generateTexture('p_magnet_mote', 12, 12);
             g.destroy();
         }
+        if (!this.textures.exists('p_ember')) {
+            const g = this.make.graphics({
+                x: 0,
+                y: 0
+            }, false);
+            g.fillStyle(0xff5a1f, 0.36);
+            g.fillCircle(21, 21, 19);
+            g.fillStyle(0xe63917, 1);
+            g.fillCircle(21, 21, 13.5);
+            g.fillStyle(0xffa928, 0.96);
+            g.fillCircle(20, 20, 9);
+            g.fillStyle(0xfff3a8, 0.98);
+            g.fillCircle(19, 19, 4.8);
+            g.lineStyle(2.4, 0x6b1400, 1);
+            g.strokeCircle(21, 21, 13.5);
+            g.generateTexture('p_ember', 42, 42);
+            g.destroy();
+        }
     }
     createThemePropTextures() {
         if (!this.textures.exists('prop_glow_mushroom')) {
@@ -7369,7 +7875,6 @@ class BootScene extends Phaser.Scene {
 }
 
 exports.BootScene = BootScene;
-
 //# sourceURL=src/scenes/BootScene.ts
     },
     "src/scenes/TitleScene.ts": function(exports, module, __require) {
@@ -7439,6 +7944,8 @@ class TitleScene extends Phaser.Scene {
                 hasFireball: false,
                 hasMagnet: false,
                 magnetActive: false,
+                hasStarflight: false,
+                flying: false,
                 fireballsFired: 0
             }
         });
@@ -7485,7 +7992,7 @@ class TitleScene extends Phaser.Scene {
         badgeBg.fillRoundedRect(-124, -78, 248, 36, 18);
         badgeBg.lineStyle(3, 0xffffff, 1);
         badgeBg.strokeRoundedRect(-124, -78, 248, 36, 18);
-        const badgeText = this.add.text(0, -60, '全 9 关 · 拯救奶茶妹妹', {
+        const badgeText = this.add.text(0, -60, '全 10 关 · 拯救奶茶妹妹', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '18px',
             fontStyle: 'bold',
@@ -7509,9 +8016,9 @@ class TitleScene extends Phaser.Scene {
             stroke: '#ffffff',
             strokeThickness: 10
         }).setOrigin(0.5);
-        const subtitle = this.add.text(0, 52, '上海街头 · 重庆山城 · 成都宽窄 · 青青草地 · 蘑菇沼泽 · 杭州西湖 · 沙漠遗迹 · 哈尔滨冰雪 · 西安城墙 — 救回奶茶妹妹！', {
+        const subtitle = this.add.text(0, 52, '上海街头 · 重庆山城 · 成都宽窄 · 青青草地 · 蘑菇沼泽 · 杭州西湖 · 沙漠遗迹 · 哈尔滨冰雪 · 西安城墙 · 温州老城 — 救回奶茶妹妹！', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '13px',
+            fontSize: '12px',
             fontStyle: 'bold',
             color: '#ffffff',
             stroke: '#5a2608',
@@ -7732,7 +8239,6 @@ class TitleScene extends Phaser.Scene {
 }
 
 exports.TitleScene = TitleScene;
-
 //# sourceURL=src/scenes/TitleScene.ts
     },
     "src/scenes/GameScene.ts": function(exports, module, __require) {
@@ -7755,6 +8261,7 @@ const PATROL_HEDGEHOG_SCALE = 0.20;
 const PATROL_MUSHROOM_SCALE = 0.115;
 const PATROL_SCORPION_SCALE = 0.11;
 const PATROL_TERRA_SOLDIER_SCALE = 0.074;
+const PATROL_RIVER_LANTERN_SCALE = 0.078;
 const TREASURE_HITSTOP = 0.08;
 const TREASURE_SLOWMO_SCALE = 0.3;
 const TREASURE_SLOWMO_HOLD = 0.6;
@@ -7805,6 +8312,14 @@ const IRON_CRATE_SIZE = 64;
 const TERRA_SPEAR_GRAVITY = 900;
 const TERRA_CHARGE_WINDUP = 0.65;
 const TERRA_DIZZY_SEC = 3.0;
+const STARFLIGHT_ASCEND_SPEED = 190;
+const STARFLIGHT_FALL_SPEED = 90;
+const STARFLIGHT_MIN_Y = 40;
+const STARFLIGHT_DASH_SPEED = 1620;
+const STARFLIGHT_DASH_DURATION = 0.25;
+const DRAGON_EMBER_GRAVITY = 720;
+const DRAGON_SWOOP_WINDUP = 0.55;
+const DRAGON_DIZZY_SEC = 3.2;
 const COYOTE_TIME = 0.12;
 const JUMP_BUFFER_TIME = 0.13;
 class GameScene extends Phaser.Scene {
@@ -7879,6 +8394,13 @@ class GameScene extends Phaser.Scene {
     terraChargeWinding = false;
     terraChargeDir = -1;
     terraChargeElapsed = 0;
+    emberProjectiles = [];
+    dragonShotsLeft = 0;
+    dragonShotCooldown = 0;
+    dragonMoveDir = -1;
+    dragonSwoopWinding = false;
+    dragonSwoopDir = -1;
+    dragonSwoopElapsed = 0;
     burrowMound;
     burrowRing;
     burrowTargetX = 0;
@@ -7904,12 +8426,16 @@ class GameScene extends Phaser.Scene {
     hasMagnet = false;
     magnetActive = false;
     magnetTrailTimer = 0;
+    hasStarflight = false;
+    isFlying = false;
+    flightVfxTimer = 0;
     activeSkill = null;
     jumpsRemaining = 1;
     isDashing = false;
     dashTimer = 0;
     dashCooldownTimer = 0;
     dashDir = 1;
+    activeDashSpeed = DASH_SPEED;
     dashAfterimageStep = 0;
     isGliding = false;
     glideVfxTimer = 0;
@@ -7975,6 +8501,7 @@ class GameScene extends Phaser.Scene {
     touchDashHeld = false;
     prevJumpPressed = false;
     prevDashPressed = false;
+    prevStarDashPressed = false;
     prevFireballPressed = false;
     prevRidePressed = false;
     hudCam;
@@ -8068,12 +8595,16 @@ class GameScene extends Phaser.Scene {
         this.hasMagnet = false;
         this.magnetActive = false;
         this.magnetTrailTimer = 0;
+        this.hasStarflight = false;
+        this.isFlying = false;
+        this.flightVfxTimer = 0;
         this.activeSkill = null;
         this.jumpsRemaining = 1;
         this.isDashing = false;
         this.dashTimer = 0;
         this.dashCooldownTimer = 0;
         this.dashDir = 1;
+        this.activeDashSpeed = DASH_SPEED;
         this.dashAfterimageStep = 0;
         this.isGliding = false;
         this.glideVfxTimer = 0;
@@ -8144,6 +8675,13 @@ class GameScene extends Phaser.Scene {
         this.terraChargeWinding = false;
         this.terraChargeDir = -1;
         this.terraChargeElapsed = 0;
+        this.emberProjectiles = [];
+        this.dragonShotsLeft = 0;
+        this.dragonShotCooldown = 0;
+        this.dragonMoveDir = -1;
+        this.dragonSwoopWinding = false;
+        this.dragonSwoopDir = -1;
+        this.dragonSwoopElapsed = 0;
         this.burrowMound = undefined;
         this.burrowRing = undefined;
         this.tailSwipeArc = undefined;
@@ -8164,6 +8702,7 @@ class GameScene extends Phaser.Scene {
         this.touchDashHeld = false;
         this.prevJumpPressed = false;
         this.prevDashPressed = false;
+        this.prevStarDashPressed = false;
         this.prevFireballPressed = false;
         this.prevRidePressed = false;
         this.movingPlatforms = [];
@@ -8240,6 +8779,11 @@ class GameScene extends Phaser.Scene {
             const duskCore = this.add.circle(760, 170, 58, 0xfff0c2, 0.80).setScrollFactor(0.05, 0.03).setDepth(-24);
             void duskHalo;
             void duskCore;
+        } else if (this.level.theme.atmosphere === 'gold_motes') {
+            const wzHalo = this.add.circle(740, 165, 150, 0xffcc5c, 0.22).setScrollFactor(0.05, 0.03).setDepth(-24);
+            const wzCore = this.add.circle(740, 165, 56, 0xfff5cc, 0.84).setScrollFactor(0.05, 0.03).setDepth(-24);
+            void wzHalo;
+            void wzCore;
         }
         const hillsTex = this.level.theme.hillsTexture ?? 'hills_mid';
         const hillsY = hillsTex === 'cq_skyline' ? 140 : this.level.worldHeight > 900 ? this.level.worldHeight - 760 : 70;
@@ -8947,6 +9491,14 @@ class GameScene extends Phaser.Scene {
                 body.setImmovable(true);
                 body.setSize(520, 1180, false);
                 body.setOffset((848 - 520) / 2, 1401 - 1180 - 20);
+            } else if (kind === 'river_lantern') {
+                baseScale = PATROL_RIVER_LANTERN_SCALE;
+                sprite = this.physics.add.sprite(def.x, def.y, 'river_lantern').setOrigin(0.5, 1).setScale(baseScale).setDepth(10);
+                const body = sprite.body;
+                body.setAllowGravity(false);
+                body.setImmovable(true);
+                body.setSize(760, 920, false);
+                body.setOffset((1239 - 760) / 2, 1290 - 920 - 20);
             } else if (kind === 'mushroom') {
                 baseScale = PATROL_MUSHROOM_SCALE;
                 sprite = this.physics.add.sprite(def.x, def.y, 'bounce_mushroom').setOrigin(0.5, 1).setScale(baseScale).setTint(0x9b7dff).setDepth(10);
@@ -9049,6 +9601,13 @@ class GameScene extends Phaser.Scene {
             const bh = Math.round((fh || 1721) * 0.78);
             body.setSize(bw, bh, false);
             body.setOffset(((fw || 1198) - bw) / 2, (fh || 1721) - bh - 16);
+            return;
+        }
+        if (kind === 'dragon') {
+            const bw = Math.round((fw || 1557) * 0.80);
+            const bh = Math.round((fh || 860) * 0.72);
+            body.setSize(bw, bh, false);
+            body.setOffset(((fw || 1557) - bw) / 2, (fh || 860) - bh - 18);
             return;
         }
         if (kind === 'witch') {
@@ -9557,19 +10116,24 @@ class GameScene extends Phaser.Scene {
             stroke: '#5a2608',
             strokeThickness: 7
         }).setOrigin(0.5);
-        const sub = this.add.text(0, this.level.victoryExtraLine ? -46 : -38, this.level.victorySub, {
+        const isLongExtra = Boolean(this.level.victoryExtraLine && this.level.victoryExtraLine.length > 18);
+        const sub = this.add.text(0, isLongExtra ? -52 : this.level.victoryExtraLine ? -46 : -38, this.level.victorySub, {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '16px',
             fontStyle: 'bold',
             color: '#5a2b0c'
         }).setOrigin(0.5);
-        const extraLine = this.level.victoryExtraLine ? this.add.text(0, -24, this.level.victoryExtraLine, {
+        const extraLine = this.level.victoryExtraLine ? this.add.text(0, isLongExtra ? -22 : -24, this.level.victoryExtraLine, {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '16px',
+            fontSize: isLongExtra ? '13px' : '16px',
             fontStyle: 'bold',
-            color: '#d9480f'
+            color: '#d9480f',
+            align: 'center',
+            wordWrap: {
+                width: 384
+            }
         }).setOrigin(0.5) : null;
-        const stats = this.add.text(0, this.level.victoryExtraLine ? 2 : -4, '', {
+        const stats = this.add.text(0, isLongExtra ? 9 : this.level.victoryExtraLine ? 2 : -4, '', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '15px',
             fontStyle: 'bold',
@@ -9650,16 +10214,17 @@ class GameScene extends Phaser.Scene {
         panel.fillRoundedRect(-294, -162, 588, 324, 28);
         panel.lineStyle(6, 0xffae19, 1);
         panel.strokeRoundedRect(-294, -162, 588, 324, 28);
+        const isSeasonFinale = this.level.number === 10;
         const badgeBg = this.add.graphics();
         badgeBg.fillStyle(0xff7b29, 1);
-        badgeBg.fillRoundedRect(-108, -144, 216, 32, 16);
-        const badgeTxt = this.add.text(0, -128, '★ 全 9 关大满贯 ★', {
+        badgeBg.fillRoundedRect(-122, -144, 244, 32, 16);
+        const badgeTxt = this.add.text(0, -128, isSeasonFinale ? '★ 全 10 关 · 季终大满贯 ★' : '★ 全 10 关大满贯 ★', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '16px',
             fontStyle: 'bold',
             color: '#ffffff'
         }).setOrigin(0.5);
-        const title = this.add.text(0, -76, '恭喜全部通关！', {
+        const title = this.add.text(0, -76, isSeasonFinale ? '第一季 · 完结' : '恭喜全部通关！', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '42px',
             fontStyle: 'bold',
@@ -9667,13 +10232,13 @@ class GameScene extends Phaser.Scene {
             stroke: '#5c2608',
             strokeThickness: 8
         }).setOrigin(0.5);
-        const sub = this.add.text(0, -24, '超级外卖员成功拯救奶茶妹妹！', {
+        const sub = this.add.text(0, -24, isSeasonFinale ? '外卖员和奶茶妹妹在温州老街开起了小店。第二季，敬请期待！' : '超级外卖员成功拯救奶茶妹妹！', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '18px',
+            fontSize: isSeasonFinale ? '16px' : '18px',
             fontStyle: 'bold',
             color: '#4a2107'
         }).setOrigin(0.5);
-        const clearedList = this.add.text(0, 14, '✓ 上海街头 · ✓ 重庆山城 · ✓ 成都宽窄 · ✓ 青草原野 · ✓ 蘑菇沼泽\n✓ 杭州西湖 · ✓ 沙漠遗迹 · ✓ 哈尔滨冰雪 · ✓ 西安城墙', {
+        const clearedList = this.add.text(0, 14, '✓ 上海街头 · ✓ 重庆山城 · ✓ 成都宽窄 · ✓ 青草原野 · ✓ 蘑菇沼泽\n✓ 杭州西湖 · ✓ 沙漠遗迹 · ✓ 哈尔滨冰雪 · ✓ 西安城墙 · ✓ 温州老城', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '12px',
             fontStyle: 'bold',
@@ -10176,8 +10741,9 @@ class GameScene extends Phaser.Scene {
         this.girlfriend.setTexture('girlfriend');
         this.girlfriend.setFlipX(false);
         const bossBody = this.boss.body;
-        bossBody.setAllowGravity(bossCfg.kind !== 'witch');
-        this.boss.setPosition(630, bossCfg.kind === 'witch' ? start.y - 36 : start.y);
+        const isAerialBoss = bossCfg.kind === 'witch' || bossCfg.kind === 'dragon';
+        bossBody.setAllowGravity(!isAerialBoss);
+        this.boss.setPosition(630, isAerialBoss ? start.y - 36 : start.y);
         this.boss.setVelocity(0, 0);
         if (bossCfg.kind === 'hedgehog') {
             this.boss.setFlipX(true);
@@ -10216,7 +10782,7 @@ class GameScene extends Phaser.Scene {
         this.boss.setRotation(0);
         this.boss.setVisible(true);
         this.boss.setAlpha(1);
-        if (bossCfg.kind === 'witch') {
+        if (bossCfg.kind === 'witch' || bossCfg.kind === 'dragon') {
             bossBody.setAllowGravity(false);
             this.boss.setPosition(arena.bossSpawnX, arena.floorY - 190);
         } else {
@@ -10243,7 +10809,7 @@ class GameScene extends Phaser.Scene {
         if (showRide) {
             this.updateTouchRideVisual();
         }
-        const showSkill = visible && (this.level.treasure.skill === 'dash' || this.level.treasure.skill === 'fireball' || this.level.treasure.skill === 'magnet');
+        const showSkill = visible && (this.level.treasure.skill === 'dash' || this.level.treasure.skill === 'starflight' || this.level.treasure.skill === 'fireball' || this.level.treasure.skill === 'magnet');
         this.touchDashBtn.setVisible(showSkill);
         if (showSkill) {
             this.updateTouchDashVisual();
@@ -10276,6 +10842,18 @@ class GameScene extends Phaser.Scene {
             }
             this.touchDashBtn.setAlpha(1.0);
             this.touchDashRing.setVisible(true);
+            return;
+        }
+        const isStarflight = this.activeSkill === 'starflight' || !this.activeSkill && this.level.treasure.skill === 'starflight';
+        if (isStarflight) {
+            if (!this.hasStarflight) {
+                this.touchDashBtn.setAlpha(0.38);
+                this.touchDashRing.setVisible(false);
+                return;
+            }
+            const ready = this.dashCooldownTimer <= 0 && !this.isDashing;
+            this.touchDashBtn.setAlpha(ready ? 1.0 : 0.52);
+            this.touchDashRing.setVisible(ready);
             return;
         }
         if (!this.hasDash) {
@@ -10403,6 +10981,7 @@ class GameScene extends Phaser.Scene {
         this.updatePetalProjectiles(worldDt);
         this.updateSnowballProjectiles(worldDt);
         this.updateSpearProjectiles(worldDt);
+        this.updateEmberProjectiles(worldDt);
         this.updateFireballs(worldDt);
         this.syncStateSnapshot();
     }
@@ -10501,7 +11080,7 @@ class GameScene extends Phaser.Scene {
         const style = this.level.theme.atmosphere;
         if (style === 'none') return;
         this.atmosphereTimer += dt;
-        const interval = style === 'mist' ? 0.42 : style === 'petals' || style === 'lake_petals' ? 0.28 : style === 'dust' ? 0.24 : style === 'spores' ? 0.22 : style === 'snow' ? 0.16 : 0.14;
+        const interval = style === 'mist' ? 0.42 : style === 'petals' || style === 'lake_petals' ? 0.28 : style === 'dust' ? 0.24 : style === 'gold_motes' ? 0.22 : style === 'spores' ? 0.22 : style === 'snow' ? 0.16 : 0.14;
         if (this.atmosphereTimer < interval) return;
         this.atmosphereTimer = 0;
         const cam = this.cameras.main;
@@ -10630,6 +11209,31 @@ class GameScene extends Phaser.Scene {
                 ease: 'Sine.easeInOut',
                 onComplete: ()=>p.destroy()
             });
+        } else if (style === 'gold_motes') {
+            const sx = viewX + Phaser.Math.FloatBetween(0, viewW);
+            const sy = viewY + Phaser.Math.FloatBetween(viewH * 0.15, viewH * 0.95);
+            const useStar = Math.random() < 0.25;
+            const palette = [
+                0xffe57f,
+                0xffcc4d,
+                0xfff5c2,
+                0xffb84d
+            ];
+            const tint = palette[Math.floor(Math.random() * palette.length)];
+            const p = this.add.image(sx, sy, useStar ? 'p_star' : 'p_circle').setTint(tint).setScale(useStar ? Phaser.Math.FloatBetween(0.18, 0.34) : Phaser.Math.FloatBetween(0.16, 0.34)).setAlpha(0).setDepth(9);
+            this.hudCam.ignore(p);
+            this.tweens.add({
+                targets: p,
+                x: sx + Phaser.Math.Between(-42, 42),
+                y: sy - Phaser.Math.Between(70, 175),
+                alpha: {
+                    from: Phaser.Math.FloatBetween(0.58, 0.86),
+                    to: 0
+                },
+                duration: Phaser.Math.Between(2000, 3400),
+                ease: 'Sine.easeInOut',
+                onComplete: ()=>p.destroy()
+            });
         }
     }
     applyWorldTimeScale(scale) {
@@ -10751,9 +11355,9 @@ class GameScene extends Phaser.Scene {
                     }
                 }
             }
-            if (kind === 'cone' || kind === 'chili' || kind === 'skewer' || kind === 'lotuspod' || kind === 'tanghulu' || kind === 'terra_soldier') {
+            if (kind === 'cone' || kind === 'chili' || kind === 'skewer' || kind === 'lotuspod' || kind === 'tanghulu' || kind === 'terra_soldier' || kind === 'river_lantern') {
                 enemy.sprite.setFlipX(enemy.dir > 0);
-                enemy.bobPhase += dt * (kind === 'chili' ? 10 : kind === 'skewer' ? 9.2 : kind === 'tanghulu' ? 9.0 : kind === 'terra_soldier' ? 8.6 : kind === 'lotuspod' ? 8.4 : 9.5);
+                enemy.bobPhase += dt * (kind === 'chili' ? 10 : kind === 'skewer' ? 9.2 : kind === 'tanghulu' ? 9.0 : kind === 'terra_soldier' ? 8.6 : kind === 'river_lantern' ? 7.8 : kind === 'lotuspod' ? 8.4 : 9.5);
                 enemy.sprite.setRotation(Math.sin(enemy.bobPhase) * (kind === 'chili' ? 0.07 : kind === 'skewer' ? 0.065 : 0.06));
             } else if (kind === 'hedgehog') {
                 enemy.sprite.setFlipX(enemy.dir < 0);
@@ -10825,6 +11429,7 @@ class GameScene extends Phaser.Scene {
             this.ridingPlatform = null;
             this.endDashIfActive();
             this.endGlideIfActive();
+            this.endFlightIfActive();
             if (this.hasHighBounce) {
                 heroBody.setVelocityY(HIGH_BOUNCE_VEL);
                 this.jumpsRemaining = 0;
@@ -10849,7 +11454,7 @@ class GameScene extends Phaser.Scene {
                     }
                 });
             } else {
-                const isClassicHop = this.level.enemyKind === 'hedgehog' || this.level.enemyKind === 'cone' || this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu' || this.level.enemyKind === 'terra_soldier';
+                const isClassicHop = this.level.enemyKind === 'hedgehog' || this.level.enemyKind === 'cone' || this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu' || this.level.enemyKind === 'terra_soldier' || this.level.enemyKind === 'river_lantern';
                 heroBody.setVelocityY(isClassicHop ? -470 : NORMAL_STOMP_VEL);
                 this.jumpsRemaining = this.hasDoubleJump ? 1 : 0;
                 soundManager.playEnemyStomp();
@@ -10875,9 +11480,9 @@ class GameScene extends Phaser.Scene {
                 enemy.alive = false;
                 enemyBody.enable = false;
                 enemy.sprite.stop();
-                if (this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu' || this.level.enemyKind === 'terra_soldier') {
-                    const dizzyTex = this.level.enemyKind === 'skewer' ? 'skewer_dizzy' : this.level.enemyKind === 'terra_soldier' ? 'terra_soldier_dizzy' : this.level.enemyKind === 'lotuspod' ? 'lotuspod_dizzy' : this.level.enemyKind === 'tanghulu' ? 'tanghulu_dizzy' : 'chili_dizzy';
-                    const dizzyScale = this.level.enemyKind === 'lotuspod' ? enemy.baseScale * 1.12 : this.level.enemyKind === 'tanghulu' ? enemy.baseScale * 1.10 : enemy.baseScale;
+                if (this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu' || this.level.enemyKind === 'terra_soldier' || this.level.enemyKind === 'river_lantern') {
+                    const dizzyTex = this.level.enemyKind === 'skewer' ? 'skewer_dizzy' : this.level.enemyKind === 'terra_soldier' ? 'terra_soldier_dizzy' : this.level.enemyKind === 'river_lantern' ? 'river_lantern_dizzy' : this.level.enemyKind === 'lotuspod' ? 'lotuspod_dizzy' : this.level.enemyKind === 'tanghulu' ? 'tanghulu_dizzy' : 'chili_dizzy';
+                    const dizzyScale = this.level.enemyKind === 'lotuspod' ? enemy.baseScale * 1.12 : this.level.enemyKind === 'tanghulu' ? enemy.baseScale * 1.10 : this.level.enemyKind === 'river_lantern' ? enemy.baseScale * 1.02 : enemy.baseScale;
                     enemy.sprite.setTexture(dizzyTex);
                     enemy.sprite.setRotation(0);
                     enemy.sprite.setScale(dizzyScale * 1.05, dizzyScale * 0.92);
@@ -10986,6 +11591,9 @@ class GameScene extends Phaser.Scene {
         const dashPressed = kbDash || this.touchDashHeld || gpDash;
         const dashJustPressed = dashPressed && !this.prevDashPressed;
         this.prevDashPressed = dashPressed;
+        const starDashPressed = Boolean(this.keyJ?.isDown) || this.keyShift.isDown || this.touchDashHeld || gpDash;
+        const starDashJustPressed = starDashPressed && !this.prevStarDashPressed;
+        this.prevStarDashPressed = starDashPressed;
         const fireballPressed = Boolean(this.keyJ?.isDown) || kbDash || this.touchDashHeld || gpDash;
         const fireballJustPressed = fireballPressed && !this.prevFireballPressed;
         this.prevFireballPressed = fireballPressed;
@@ -10998,6 +11606,7 @@ class GameScene extends Phaser.Scene {
             jumpJustPressed,
             jumpJustReleased,
             dashJustPressed,
+            starDashJustPressed,
             fireballJustPressed,
             skillHeld: fireballPressed,
             rideJustPressed
@@ -11070,25 +11679,44 @@ class GameScene extends Phaser.Scene {
             this.hero.setRotation(0);
         }
         const body = this.hero?.body;
-        if (body && !this.isDashing && this.screenState !== 'gameover') {
+        if (body && !this.isDashing && !this.isFlying && this.screenState !== 'gameover') {
+            body.setAllowGravity(true);
+        }
+    }
+    endFlightIfActive() {
+        if (!this.isFlying) return;
+        this.isFlying = false;
+        this.flightVfxTimer = 0;
+        if (this.hero?.active) {
+            this.hero.setRotation(0);
+        }
+        const body = this.hero?.body;
+        if (body && !this.isDashing && !this.isGliding && this.screenState !== 'gameover') {
             body.setAllowGravity(true);
         }
     }
     triggerDash(dirOverride) {
-        if (!this.hasDash || this.isDashing || this.dashCooldownTimer > 0 || this.hurtLockTimer > 0) {
+        const isStarDash = this.hasStarflight && !this.hasDash;
+        if (!this.hasDash && !this.hasStarflight || this.isDashing || this.dashCooldownTimer > 0 || this.hurtLockTimer > 0) {
+            return false;
+        }
+        const body = this.hero.body;
+        const onGround = body.blocked.down || body.touching.down;
+        if (isStarDash && onGround) {
             return false;
         }
         this.endGlideIfActive();
-        const body = this.hero.body;
+        this.endFlightIfActive();
         this.ridingPlatform = null;
         this.isDashing = true;
-        this.dashTimer = DASH_DURATION;
+        this.activeDashSpeed = isStarDash ? STARFLIGHT_DASH_SPEED : DASH_SPEED;
+        this.dashTimer = isStarDash ? STARFLIGHT_DASH_DURATION : DASH_DURATION;
         this.dashCooldownTimer = DASH_COOLDOWN;
         this.dashDir = dirOverride && dirOverride !== 0 ? Math.sign(dirOverride) : this.hero.flipX ? -1 : 1;
         this.hero.setFlipX(this.dashDir < 0);
         this.dashAfterimageStep = 0;
         body.setAllowGravity(false);
-        body.setVelocity(this.dashDir * DASH_SPEED, 0);
+        body.setVelocity(this.dashDir * this.activeDashSpeed, 0);
         soundManager.playDash();
         vibrate(18);
         this.spawnDashLaunchEffect(this.hero.x, this.hero.y - 34, this.dashDir);
@@ -11324,12 +11952,16 @@ class GameScene extends Phaser.Scene {
                 this.spawnDustBurst(this.hero.x, this.hero.y, 2, 0xc77dff);
             }
         }
-        const { moveX, jumpPressed, jumpJustPressed, jumpJustReleased, dashJustPressed, fireballJustPressed, skillHeld, rideJustPressed } = this.readMovementInput();
+        const { moveX, jumpPressed, jumpJustPressed, jumpJustReleased, dashJustPressed, starDashJustPressed, fireballJustPressed, skillHeld, rideJustPressed } = this.readMovementInput();
         const glideInputHeld = jumpPressed || this.hasGlide && Boolean(this.keyK?.isDown);
+        const starflightInputHeld = jumpPressed || this.hasStarflight && Boolean(this.keyK?.isDown);
         if (rideJustPressed && isScooterUnlocked()) {
             this.toggleRiding();
         }
         if (dashJustPressed && this.hasDash) {
+            this.triggerDash(moveX);
+        }
+        if (starDashJustPressed && this.hasStarflight) {
             this.triggerDash(moveX);
         }
         if (fireballJustPressed && this.hasFireball) {
@@ -11349,9 +11981,10 @@ class GameScene extends Phaser.Scene {
         }
         if (this.isDashing) {
             this.endGlideIfActive();
+            this.endFlightIfActive();
             this.dashTimer -= dt;
             body.setAllowGravity(false);
-            body.setVelocity(this.dashDir * DASH_SPEED, 0);
+            body.setVelocity(this.dashDir * this.activeDashSpeed, 0);
             this.dashAfterimageStep -= dt;
             if (this.dashAfterimageStep <= 0) {
                 this.dashAfterimageStep = 0.036;
@@ -11364,6 +11997,7 @@ class GameScene extends Phaser.Scene {
         } else {
             if (onGround) {
                 this.endGlideIfActive();
+                this.endFlightIfActive();
                 if (this.coyoteTimer <= 0 && body.velocity.y >= 0) {
                     const landScale = this.getHeroBaseScale();
                     this.tweens.killTweensOf(this.hero);
@@ -11386,12 +12020,45 @@ class GameScene extends Phaser.Scene {
                 this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
                 this.airborneDebounce += dt;
             }
-            if (jumpJustPressed) {
+            if (jumpJustPressed || this.hasStarflight && onGround && Boolean(this.keyK?.isDown) && this.hurtLockTimer <= 0) {
                 this.jumpBufferTimer = JUMP_BUFFER_TIME;
             } else {
                 this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
             }
             const willCoyoteJump = this.jumpBufferTimer > 0 && this.coyoteTimer > 0 && this.hurtLockTimer <= 0;
+            if (this.hasStarflight && !onGround && !willCoyoteJump && this.hurtLockTimer <= 0) {
+                if (starflightInputHeld) {
+                    this.isFlying = true;
+                    if (body.velocity.y >= -STARFLIGHT_ASCEND_SPEED) {
+                        body.setAllowGravity(false);
+                        body.setVelocityY(-STARFLIGHT_ASCEND_SPEED);
+                    } else {
+                        body.setAllowGravity(true);
+                    }
+                    if (this.hero.y <= STARFLIGHT_MIN_Y || body.top <= 4) {
+                        if (this.hero.y < STARFLIGHT_MIN_Y) {
+                            this.hero.setY(STARFLIGHT_MIN_Y);
+                        }
+                        if (body.velocity.y < 0) {
+                            body.setVelocityY(0);
+                        }
+                    }
+                    this.flightVfxTimer += dt;
+                    if (this.flightVfxTimer >= 0.055) {
+                        this.flightVfxTimer = 0;
+                        this.spawnStarflightParticles();
+                    }
+                } else {
+                    this.isFlying = false;
+                    this.flightVfxTimer = 0;
+                    body.setAllowGravity(true);
+                    if (body.velocity.y > STARFLIGHT_FALL_SPEED) {
+                        body.setVelocityY(STARFLIGHT_FALL_SPEED);
+                    }
+                }
+            } else if (!this.hasStarflight) {
+                this.endFlightIfActive();
+            }
             const canGlide = this.hasGlide && !this.isRiding && !onGround && !willCoyoteJump && this.hurtLockTimer <= 0 && body.velocity.y > 0 && glideInputHeld;
             if (canGlide) {
                 const wasGliding = this.isGliding;
@@ -11431,6 +12098,8 @@ class GameScene extends Phaser.Scene {
             }
             if (this.isGliding) {
                 this.hero.setRotation(this.hero.flipX ? -0.16 : 0.16);
+            } else if (this.isFlying) {
+                this.hero.setRotation(moveX !== 0 ? moveX < 0 ? -0.12 : 0.12 : 0);
             } else if (this.hero.rotation !== 0) {
                 this.hero.setRotation(0);
             }
@@ -11508,6 +12177,12 @@ class GameScene extends Phaser.Scene {
             if (jumpJustReleased && body.velocity.y < -220) {
                 body.setVelocityY(body.velocity.y * 0.56);
             }
+            if (this.hasStarflight && this.hero.y < STARFLIGHT_MIN_Y) {
+                this.hero.setY(STARFLIGHT_MIN_Y);
+                if (body.velocity.y < 0) {
+                    body.setVelocityY(0);
+                }
+            }
         }
         if (this.skillAfterimageTimer > 0) {
             this.skillAfterimageTimer -= dt;
@@ -11535,7 +12210,7 @@ class GameScene extends Phaser.Scene {
                 this.hero.setScale(HERO_RIDE_SCALE);
                 this.syncHeroHitbox();
             }
-        } else if (this.isDashing || this.isGliding) {
+        } else if (this.isDashing || this.isGliding || this.isFlying) {
             this.hero.play('hero_jump_air', true);
         } else if (!onGround && this.airborneDebounce > 0.04) {
             const curKey = this.hero.anims.currentAnim?.key;
@@ -11587,7 +12262,9 @@ class GameScene extends Phaser.Scene {
         this.hasGlide = tr.skill === 'glide';
         this.hasFireball = tr.skill === 'fireball';
         this.hasMagnet = tr.skill === 'magnet';
+        this.hasStarflight = tr.skill === 'starflight';
         this.magnetActive = false;
+        this.isFlying = false;
         this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
         const fx = this.treasureSprite?.x ?? this.hero.x;
         const fy = this.treasureSprite?.y ?? this.hero.y - 42;
@@ -11645,10 +12322,10 @@ class GameScene extends Phaser.Scene {
             this.hudTitleDone = true;
             this.levelTitleContainer.setAlpha(0).setVisible(false);
         }
-        if (this.hasDoubleJump || this.hasHighJump || this.hasGlide) {
+        if (this.hasDoubleJump || this.hasHighJump || this.hasGlide || this.hasStarflight) {
             this.touchJumpRing.setVisible(true);
         }
-        if (this.hasDash || this.hasFireball || this.hasMagnet) {
+        if (this.hasDash || this.hasFireball || this.hasMagnet || this.hasStarflight) {
             this.updateTouchDashVisual();
         }
         this.startLetterbox('treasure');
@@ -11776,6 +12453,13 @@ class GameScene extends Phaser.Scene {
         this.terraChargeDir = -1;
         this.terraChargeElapsed = 0;
         this.clearSpearProjectiles();
+        this.dragonShotsLeft = 0;
+        this.dragonShotCooldown = 0;
+        this.dragonMoveDir = -1;
+        this.dragonSwoopWinding = false;
+        this.dragonSwoopDir = -1;
+        this.dragonSwoopElapsed = 0;
+        this.clearEmberProjectiles();
         this.arenaLeftGate.body.enable = true;
         this.arenaLeftGateVisual.setVisible(true);
         this.bossBarContainer.setVisible(true);
@@ -11805,6 +12489,8 @@ class GameScene extends Phaser.Scene {
             this.updateIceKingBoss(dt);
         } else if (kind === 'terra_general') {
             this.updateTerraGeneralBoss(dt);
+        } else if (kind === 'dragon') {
+            this.updateDragonBoss(dt);
         } else if (kind === 'witch') {
             this.updateWitchBoss(dt);
         } else if (kind === 'scorpion') {
@@ -12969,6 +13655,259 @@ class GameScene extends Phaser.Scene {
         }
         this.spearProjectiles = [];
     }
+    updateDragonBoss(dt) {
+        const arena = this.level.boss.arena;
+        const body = this.boss.body;
+        body.setAllowGravity(false);
+        this.bossTimer -= dt;
+        const minBossX = arena.leftWallX + 165;
+        const maxBossX = arena.rightWallX - 185;
+        const hoverMaxX = arena.girlfriendBalconyX - 185;
+        if (this.bossPhase === 'intro') {
+            body.setVelocity(0, 0);
+            this.boss.y = arena.floorY - 195 + Math.sin(this.time.now * 0.005) * 10;
+            this.boss.x = Phaser.Math.Clamp(this.boss.x, minBossX, maxBossX);
+            if (this.bossTimer <= 0) {
+                this.hideSpeech();
+                this.enterDragonEmberRain();
+            }
+        } else if (this.bossPhase === 'ember_rain') {
+            body.setVelocity(0, 0);
+            const hoverY = arena.floorY - 295 + Math.sin(this.time.now * 0.0065) * 16;
+            this.boss.y = Phaser.Math.Linear(this.boss.y, hoverY, Math.min(1, dt * 5.5));
+            const moveSpeed = 175 + (this.bossMaxHp - this.bossHp) * 18;
+            this.boss.x += this.dragonMoveDir * moveSpeed * dt;
+            if (this.boss.x <= minBossX) {
+                this.boss.x = minBossX;
+                this.dragonMoveDir = 1;
+            } else if (this.boss.x >= hoverMaxX) {
+                this.boss.x = hoverMaxX;
+                this.dragonMoveDir = -1;
+            }
+            this.bossDir = this.hero.x < this.boss.x ? -1 : 1;
+            this.boss.setFlipX(this.bossDir > 0);
+            this.boss.setRotation(Math.sin(this.time.now * 0.01) * 0.05);
+            this.dragonShotCooldown -= dt;
+            if (this.dragonShotsLeft > 0 && this.dragonShotCooldown <= 0) {
+                this.spawnEmberProjectile(this.dragonShotsLeft);
+                this.dragonShotsLeft -= 1;
+                const shotGap = this.bossHp <= 2 ? 0.36 : 0.42;
+                this.dragonShotCooldown = this.dragonShotsLeft > 0 ? shotGap : 0.48;
+            } else if (this.dragonShotsLeft <= 0 && this.dragonShotCooldown <= 0 || this.bossTimer <= 0) {
+                this.enterDragonSwoop();
+            }
+        } else if (this.bossPhase === 'swoop') {
+            body.setVelocity(0, 0);
+            this.dragonSwoopElapsed += dt;
+            if (this.dragonSwoopWinding) {
+                this.dragonSwoopDir = this.hero.x < this.boss.x ? -1 : 1;
+                this.bossDir = this.dragonSwoopDir;
+                this.boss.setFlipX(this.dragonSwoopDir > 0);
+                this.bossExclamation.setPosition(this.boss.x, this.boss.y - 175).setVisible(true);
+                this.boss.setRotation(Math.sin(this.time.now * 0.055) * 0.10);
+                const prepY = arena.floorY - 220;
+                this.boss.y = Phaser.Math.Linear(this.boss.y, prepY, Math.min(1, dt * 6));
+                this.boss.x = Phaser.Math.Clamp(this.boss.x, minBossX, maxBossX);
+                if (this.dragonSwoopElapsed >= DRAGON_SWOOP_WINDUP) {
+                    this.dragonSwoopWinding = false;
+                    this.dragonSwoopElapsed = 0;
+                    this.bossTimer = 2.6;
+                    this.bossExclamation.setVisible(false);
+                    this.boss.setRotation(this.dragonSwoopDir * 0.12);
+                    soundManager.playBossRoll();
+                    this.spawnSparkleBurst(this.boss.x, this.boss.y - 70, 8, 0xff7b29);
+                }
+            } else {
+                const swoopSpeed = 520 + (this.bossMaxHp - this.bossHp) * 35;
+                const lowSweepY = arena.floorY - 24;
+                this.boss.y = Phaser.Math.Linear(this.boss.y, lowSweepY, Math.min(1, dt * 9));
+                this.boss.x += this.dragonSwoopDir * swoopSpeed * dt;
+                this.boss.setFlipX(this.dragonSwoopDir > 0);
+                this.boss.setRotation(this.dragonSwoopDir * 0.10);
+                const reachedEdge = this.dragonSwoopDir < 0 && this.boss.x <= minBossX || this.dragonSwoopDir > 0 && this.boss.x >= maxBossX;
+                if (reachedEdge || this.bossTimer <= 0) {
+                    this.boss.x = Phaser.Math.Clamp(this.boss.x, minBossX, maxBossX);
+                    this.enterDragonLandDizzy();
+                }
+            }
+        } else if (this.bossPhase === 'land_dizzy') {
+            body.setVelocity(0, 0);
+            this.boss.x = Phaser.Math.Clamp(this.boss.x, minBossX, maxBossX);
+            this.boss.y = arena.floorY;
+            this.updateDizzyStars(this.boss.x, this.boss.y - 165);
+            if (!this.bossHasShownWeakHint) {
+                this.bossHintContainer.setVisible(true);
+            }
+            if (this.bossTimer <= 0) {
+                this.hideDizzyVisuals();
+                this.boss.setTexture('dragon');
+                this.boss.setOrigin(0.5, 1);
+                this.boss.setScale(this.bossBaseScale);
+                this.boss.setRotation(0);
+                this.syncBossHitbox('normal');
+                this.enterDragonEmberRain();
+            }
+        } else if (this.bossPhase === 'hurt') {
+            body.setVelocity(0, 0);
+            this.boss.x = Phaser.Math.Clamp(this.boss.x, minBossX, maxBossX);
+            const retreatY = arena.floorY - 240;
+            this.boss.y = Phaser.Math.Linear(this.boss.y, retreatY, Math.min(1, dt * 5.5));
+            if (this.bossTimer <= 0) {
+                this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+                this.boss.setTexture('dragon');
+                this.boss.setOrigin(0.5, 1);
+                this.boss.setScale(this.bossBaseScale);
+                this.boss.setRotation(0);
+                this.syncBossHitbox('normal');
+                this.enterDragonEmberRain();
+            }
+        }
+    }
+    getDragonEmberCount() {
+        if (this.bossHp <= 1) return 6;
+        if (this.bossHp <= 3) return 5;
+        return 4;
+    }
+    enterDragonEmberRain() {
+        const arena = this.level.boss.arena;
+        this.bossPhase = 'ember_rain';
+        this.dragonShotsLeft = this.getDragonEmberCount();
+        this.dragonShotCooldown = 0.38;
+        this.bossTimer = 5.0;
+        this.bossDir = this.hero.x < this.boss.x ? -1 : 1;
+        this.dragonMoveDir = this.boss.x > (arena.leftWallX + arena.rightWallX) / 2 ? -1 : 1;
+        this.boss.setTexture('dragon');
+        this.boss.setOrigin(0.5, 1);
+        this.boss.setScale(this.bossBaseScale);
+        this.boss.setFlipX(this.bossDir > 0);
+        this.boss.setRotation(0);
+        this.syncBossHitbox('normal');
+        soundManager.playSporeWarn();
+    }
+    enterDragonSwoop() {
+        this.bossPhase = 'swoop';
+        this.dragonShotsLeft = 0;
+        this.dragonSwoopWinding = true;
+        this.dragonSwoopElapsed = 0;
+        this.dragonSwoopDir = this.hero.x < this.boss.x ? -1 : 1;
+        this.bossDir = this.dragonSwoopDir;
+        this.bossTimer = DRAGON_SWOOP_WINDUP + 2.6;
+        const body = this.boss.body;
+        body.setVelocity(0, 0);
+        this.boss.setTexture('dragon');
+        this.boss.setOrigin(0.5, 1);
+        this.boss.setScale(this.bossBaseScale);
+        this.boss.setFlipX(this.dragonSwoopDir > 0);
+        this.boss.setRotation(0);
+        this.syncBossHitbox('normal');
+        soundManager.playSporeWarn();
+    }
+    enterDragonLandDizzy() {
+        const arena = this.level.boss.arena;
+        this.bossPhase = 'land_dizzy';
+        this.bossTimer = DRAGON_DIZZY_SEC;
+        this.dragonSwoopWinding = false;
+        this.bossExclamation.setVisible(false);
+        const body = this.boss.body;
+        body.setVelocity(0, 0);
+        this.boss.setTexture('dragon_dizzy');
+        this.boss.setOrigin(0.5, 1);
+        this.boss.setScale(this.bossBaseScale * 1.03);
+        this.boss.setRotation(0);
+        this.boss.y = arena.floorY;
+        this.syncBossHitbox('dizzy');
+        soundManager.playBossCrash();
+        vibrate(32);
+        this.cameras.main.shake(220, 0.012);
+        this.spawnDustBurst(this.boss.x, arena.floorY, 16, 0xffa94d);
+        this.spawnSparkleBurst(this.boss.x, this.boss.y - 110, 12, 0xffe066);
+    }
+    spawnEmberProjectile(shotRemaining) {
+        const arena = this.level.boss.arena;
+        const totalShots = this.getDragonEmberCount();
+        const shotIndex = totalShots - shotRemaining;
+        const startX = this.boss.x + this.bossDir * 68;
+        const startY = this.boss.y - 72;
+        const spread = (shotIndex - (totalShots - 1) / 2) * 76;
+        const targetX = Phaser.Math.Clamp(this.hero.x + spread, arena.leftWallX + 56, arena.rightWallX - 56);
+        const vy0 = -240 - shotIndex % 3 * 42;
+        const grav = DRAGON_EMBER_GRAVITY;
+        const dy = Math.max(40, arena.floorY - startY);
+        const flightT = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * grav * dy)) / grav;
+        const vx = Phaser.Math.Clamp((targetX - startX) / Math.max(0.55, flightT), -460, 460);
+        const visual = this.add.image(startX, startY, 'p_ember').setOrigin(0.5).setScale(0.95).setDepth(15);
+        this.hudCam.ignore(visual);
+        this.emberProjectiles.push({
+            x: startX,
+            y: startY,
+            vx,
+            vy: vy0,
+            active: true,
+            visual,
+            trailTimer: 0,
+            spinSpeed: (shotIndex % 2 === 0 ? 1 : -1) * 7.5
+        });
+        soundManager.playFireball();
+        this.tweens.add({
+            targets: this.boss,
+            scaleX: this.bossBaseScale * 1.09,
+            scaleY: this.bossBaseScale * 0.92,
+            duration: 90,
+            yoyo: true
+        });
+    }
+    updateEmberProjectiles(dt) {
+        if (this.emberProjectiles.length === 0) return;
+        const arena = this.level.boss.arena;
+        const grav = DRAGON_EMBER_GRAVITY;
+        for(let i = this.emberProjectiles.length - 1; i >= 0; i--){
+            const proj = this.emberProjectiles[i];
+            if (!proj.active) continue;
+            proj.vy += grav * dt;
+            proj.x += proj.vx * dt;
+            proj.y += proj.vy * dt;
+            proj.visual.setPosition(proj.x, proj.y);
+            proj.visual.rotation += proj.spinSpeed * dt;
+            proj.trailTimer += dt;
+            if (proj.trailTimer >= 0.055) {
+                proj.trailTimer = 0;
+                const p = this.add.image(proj.x, proj.y, i % 2 === 0 ? 'p_circle' : 'p_star').setTint(i % 2 === 0 ? 0xff7b29 : 0xffe066).setScale(0.26).setAlpha(0.76).setDepth(14);
+                this.hudCam.ignore(p);
+                this.tweens.add({
+                    targets: p,
+                    scale: 0.05,
+                    alpha: 0,
+                    duration: 190,
+                    onComplete: ()=>p.destroy()
+                });
+            }
+            if (this.bossActive && this.screenState === 'boss') {
+                const dist = Phaser.Math.Distance.Between(this.hero.x, this.hero.y - 38, proj.x, proj.y);
+                if (dist < 34) {
+                    this.damageHero(this.hero.x < proj.x ? -1 : 1);
+                    this.spawnDustBurst(proj.x, proj.y, 6, 0xff7b29);
+                    proj.visual.destroy();
+                    proj.active = false;
+                    this.emberProjectiles.splice(i, 1);
+                    continue;
+                }
+            }
+            if (proj.y >= arena.floorY - 8 || proj.x <= arena.leftWallX + 12 || proj.x >= arena.rightWallX - 12) {
+                this.spawnDustBurst(proj.x, Math.min(proj.y, arena.floorY), 6, 0xff9f2e);
+                proj.visual.destroy();
+                proj.active = false;
+                this.emberProjectiles.splice(i, 1);
+            }
+        }
+    }
+    clearEmberProjectiles() {
+        for (const proj of this.emberProjectiles){
+            if (proj.visual && proj.visual.active) {
+                proj.visual.destroy();
+            }
+        }
+        this.emberProjectiles = [];
+    }
     updateHedgehogBoss(dt) {
         const arena = this.level.boss.arena;
         const isCone = this.level.boss.kind === 'cone';
@@ -13540,6 +14479,20 @@ class GameScene extends Phaser.Scene {
             }
             return;
         }
+        if (kind === 'dragon') {
+            if (this.bossPhase === 'land_dizzy') {
+                const heroFeetY = heroBody.bottom;
+                const bossCutY = bossBody.top + bossBody.height * 0.85;
+                if (heroBody.velocity.y >= -60 && heroFeetY <= bossCutY + 34) {
+                    this.stompBoss();
+                }
+                return;
+            }
+            if (this.bossPhase === 'ember_rain' || this.bossPhase === 'swoop') {
+                this.damageHero(this.hero.x < this.boss.x ? -1 : 1);
+            }
+            return;
+        }
         if (kind === 'witch') {
             const heroFeetY = heroBody.bottom;
             const hatCutoffY = bossBody.top + bossBody.height * 0.56;
@@ -13570,6 +14523,7 @@ class GameScene extends Phaser.Scene {
         this.hideDizzyVisuals();
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         this.bossHp = Math.max(0, this.bossHp - 1);
         this.awardPoints(50, 'boss');
         this.redrawBossBar();
@@ -13610,13 +14564,15 @@ class GameScene extends Phaser.Scene {
             this.clearIceKingShield();
         } else if (bossCfg.kind === 'terra_general') {
             this.clearSpearProjectiles();
+        } else if (bossCfg.kind === 'dragon') {
+            this.clearEmberProjectiles();
         }
         if (this.bossHp <= 0) {
             this.defeatBoss();
         } else {
             this.bossPhase = 'hurt';
-            this.bossTimer = bossCfg.kind === 'witch' ? 0.85 : 0.72;
-            const hitTitle = bossCfg.kind === 'witch' ? `蘑菇帽被踩扁！还差 ${this.bossHp} 下！` : bossCfg.kind === 'hotpot' ? `锅盖被踩翻啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'bianlian' ? `面具被踩飞啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'lotusking' ? `莲花冠被踩扁啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'iceking' ? `冰冠被踩歪啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'terra_general' ? `陶甲震裂啦！还差 ${this.bossHp} 下！` : `漂亮！还差 ${this.bossHp} 下！`;
+            this.bossTimer = bossCfg.kind === 'witch' ? 0.85 : bossCfg.kind === 'dragon' ? 0.78 : 0.72;
+            const hitTitle = bossCfg.kind === 'witch' ? `蘑菇帽被踩扁！还差 ${this.bossHp} 下！` : bossCfg.kind === 'hotpot' ? `锅盖被踩翻啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'bianlian' ? `面具被踩飞啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'lotusking' ? `莲花冠被踩扁啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'iceking' ? `冰冠被踩歪啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'terra_general' ? `陶甲震裂啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'dragon' ? `龙鳞震碎啦！还差 ${this.bossHp} 下！` : `漂亮！还差 ${this.bossHp} 下！`;
             this.showToast(hitTitle, bossCfg.hitToastSub, 2.2, 0xe86c1a);
         }
         this.syncStateSnapshot();
@@ -13633,6 +14589,7 @@ class GameScene extends Phaser.Scene {
         this.clearSnowballProjectiles();
         this.clearIceKingShield();
         this.clearSpearProjectiles();
+        this.clearEmberProjectiles();
         this.clearFireballs();
         this.clearBurrowWarning();
         this.clearTailSwipeVisual();
@@ -13661,13 +14618,14 @@ class GameScene extends Phaser.Scene {
         this.screenState = 'victory';
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         this.magnetActive = false;
         this.setTouchControlsVisible(false);
         this.touchLeft = false;
         this.touchRight = false;
         this.touchJumpHeld = false;
         this.touchDashHeld = false;
-        if (this.level.victoryExtraLine) {
+        if (this.level.number === 2) {
             unlockScooter();
         }
         const heroBody = this.hero.body;
@@ -13737,6 +14695,7 @@ class GameScene extends Phaser.Scene {
         if (this.invulnTimer > 0 || this.screenState === 'gameover') return;
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         this.magnetActive = false;
         this.heroHp = Math.max(0, this.heroHp - 1);
         this.updateHpHud();
@@ -13757,6 +14716,7 @@ class GameScene extends Phaser.Scene {
         if (this.screenState === 'gameover') return;
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         this.magnetActive = false;
         this.heroHp = Math.max(0, this.heroHp - 1);
         this.updateHpHud();
@@ -13785,6 +14745,7 @@ class GameScene extends Phaser.Scene {
         this.screenState = 'gameover';
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         this.magnetActive = false;
         this.setTouchControlsVisible(false);
         this.touchLeft = false;
@@ -13853,6 +14814,7 @@ class GameScene extends Phaser.Scene {
         const bossCfg = this.level.boss;
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         this.magnetActive = false;
         this.updateHpHud();
         this.invulnTimer = 1.2;
@@ -13903,6 +14865,7 @@ class GameScene extends Phaser.Scene {
             this.clearSnowballProjectiles();
             this.clearIceKingShield();
             this.clearSpearProjectiles();
+            this.clearEmberProjectiles();
             this.hotpotJumpAirborne = false;
             this.hotpotJumpsLeft = 0;
             this.hotpotOilShotsLeft = 0;
@@ -13919,6 +14882,12 @@ class GameScene extends Phaser.Scene {
             this.terraChargeWinding = false;
             this.terraChargeDir = -1;
             this.terraChargeElapsed = 0;
+            this.dragonShotsLeft = 0;
+            this.dragonShotCooldown = 0;
+            this.dragonMoveDir = -1;
+            this.dragonSwoopWinding = false;
+            this.dragonSwoopDir = -1;
+            this.dragonSwoopElapsed = 0;
             this.clearBurrowWarning();
             this.clearTailSwipeVisual();
             this.bossExclamation.setVisible(false);
@@ -13928,7 +14897,7 @@ class GameScene extends Phaser.Scene {
             const bossBody = this.boss.body;
             this.boss.setTexture(bossCfg.texture).setOrigin(0.5, 1).setScale(this.bossBaseScale).setRotation(0).setFlipX(false).setVisible(true).setAlpha(1);
             this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-            if (bossCfg.kind === 'witch') {
+            if (bossCfg.kind === 'witch' || bossCfg.kind === 'dragon') {
                 bossBody.setAllowGravity(false);
                 this.boss.setPosition(arena.bossSpawnX, arena.floorY - 190);
             } else {
@@ -14303,6 +15272,32 @@ class GameScene extends Phaser.Scene {
             });
         }
     }
+    spawnStarflightParticles() {
+        const behindDir = this.hero.flipX ? 1 : -1;
+        const palette = [
+            0xffe066,
+            0xfff5b8,
+            0x9be8ff,
+            0xffb84d
+        ];
+        for(let i = 0; i < 2; i++){
+            const px = this.hero.x + behindDir * Phaser.Math.Between(8, 22) + Phaser.Math.Between(-10, 10);
+            const py = this.hero.y - Phaser.Math.Between(16, 56);
+            const isStar = i === 0 || Math.random() < 0.55;
+            const p = this.add.image(px, py, isStar ? 'p_star' : 'p_circle').setTint(palette[(i + Math.floor(Math.random() * palette.length)) % palette.length]).setScale(isStar ? 0.38 : 0.28).setAlpha(0.92).setDepth(11);
+            this.hudCam.ignore(p);
+            this.tweens.add({
+                targets: p,
+                x: px + behindDir * Phaser.Math.Between(14, 34),
+                y: py + Phaser.Math.Between(12, 34),
+                scale: 0.04,
+                alpha: 0,
+                duration: 300,
+                ease: 'Sine.easeOut',
+                onComplete: ()=>p.destroy()
+            });
+        }
+    }
     spawnHeroAfterimage(tint = 0x6ffff0) {
         const ghost = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key, this.hero.frame.name).setOrigin(0.5, 1).setScale(this.hero.scaleX, this.hero.scaleY).setFlipX(this.hero.flipX).setTint(tint).setTintMode(Phaser.TintModes.FILL).setAlpha(0.58).setDepth(11);
         this.hudCam.ignore(ghost);
@@ -14387,6 +15382,7 @@ class GameScene extends Phaser.Scene {
         }
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.endFlightIfActive();
         const body = this.hero.body;
         body.reset(x, y);
         body.updateFromGameObject();
@@ -14430,6 +15426,8 @@ class GameScene extends Phaser.Scene {
                 hasFireball: this.hasFireball,
                 hasMagnet: this.hasMagnet,
                 magnetActive: this.magnetActive,
+                hasStarflight: this.hasStarflight,
+                flying: this.isFlying,
                 hasTreasure: this.hasTreasure,
                 activeSkill: this.activeSkill,
                 isDashing: this.isDashing,
@@ -14456,7 +15454,6 @@ class GameScene extends Phaser.Scene {
 }
 
 exports.GameScene = GameScene;
-
 //# sourceURL=src/scenes/GameScene.ts
     },
     "src/main.ts": function(exports, module, __require) {
@@ -14613,6 +15610,7 @@ window.game = {
         return safe;
     }
 };
+
 
 //# sourceURL=src/main.ts
     },

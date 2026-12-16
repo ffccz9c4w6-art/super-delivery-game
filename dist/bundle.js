@@ -6,12 +6,12 @@
     "src/types.ts": function(exports, module, __require) {
 
 
-
 //# sourceURL=src/types.ts
     },
     "src/platform.ts": function(exports, module, __require) {
 const memoryFallback = new Map();
 const POINTS_STORAGE_KEY = 'super_delivery_points_v1';
+const SCOOTER_UNLOCKED_KEY = 'sd_scooter_unlocked';
 async function saveValue(key, value) {
     memoryFallback.set(key, value);
     try {
@@ -56,6 +56,54 @@ async function loadPoints() {
     if (!Number.isFinite(parsed) || parsed < 0) return 0;
     return Math.floor(parsed);
 }
+function isScooterUnlockedSync() {
+    if (memoryFallback.get(SCOOTER_UNLOCKED_KEY) === '1') {
+        return true;
+    }
+    try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            return window.localStorage.getItem(SCOOTER_UNLOCKED_KEY) === '1';
+        }
+    } catch  {}
+    return false;
+}
+async function saveScooterUnlocked() {
+    memoryFallback.set(SCOOTER_UNLOCKED_KEY, '1');
+    try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(SCOOTER_UNLOCKED_KEY, '1');
+        }
+    } catch  {}
+    try {
+        if (window.pillowfort?.storage?.set) {
+            await window.pillowfort.storage.set(SCOOTER_UNLOCKED_KEY, '1');
+        }
+    } catch  {}
+}
+async function loadScooterUnlocked() {
+    if (isScooterUnlockedSync()) {
+        memoryFallback.set(SCOOTER_UNLOCKED_KEY, '1');
+        return true;
+    }
+    try {
+        if (window.pillowfort?.storage?.get) {
+            const res = await Promise.race([
+                Promise.resolve(window.pillowfort.storage.get(SCOOTER_UNLOCKED_KEY)),
+                new Promise((resolve)=>setTimeout(()=>resolve(null), 400))
+            ]);
+            if (res === '1') {
+                memoryFallback.set(SCOOTER_UNLOCKED_KEY, '1');
+                try {
+                    if (typeof window !== 'undefined' && window.localStorage) {
+                        window.localStorage.setItem(SCOOTER_UNLOCKED_KEY, '1');
+                    }
+                } catch  {}
+                return true;
+            }
+        }
+    } catch  {}
+    return false;
+}
 function vibrate(ms) {
     try {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -65,18 +113,21 @@ function vibrate(ms) {
 }
 
 
-
 exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
+exports.SCOOTER_UNLOCKED_KEY = SCOOTER_UNLOCKED_KEY;
 exports.saveValue = saveValue;
 exports.loadValue = loadValue;
 exports.savePoints = savePoints;
 exports.loadPoints = loadPoints;
+exports.isScooterUnlockedSync = isScooterUnlockedSync;
+exports.saveScooterUnlocked = saveScooterUnlocked;
+exports.loadScooterUnlocked = loadScooterUnlocked;
 exports.vibrate = vibrate;
 
 //# sourceURL=src/platform.ts
     },
     "src/stateBridge.ts": function(exports, module, __require) {
-const { loadPoints, savePoints } = __require("src/platform.ts");
+const { isScooterUnlockedSync, loadPoints, loadScooterUnlocked, savePoints, saveScooterUnlocked } = __require("src/platform.ts");
 const { BgmTrack, GameScreen, GameStateSnapshot } = __require("src/types.ts");
 const INITIAL_LIVES = 3;
 const CONTINUE_POINTS_COST = 150;
@@ -92,6 +143,7 @@ const sharedGameState = {
     lives: INITIAL_LIVES,
     elapsedSeconds: 0,
     muted: false,
+    scooterUnlocked: isScooterUnlockedSync(),
     audio: {
         bgm: null,
         muted: false
@@ -113,7 +165,8 @@ const sharedGameState = {
         dashCooldown: 0,
         hp: 3,
         maxHp: 3,
-        lives: INITIAL_LIVES
+        lives: INITIAL_LIVES,
+        riding: false
     },
     boss: {
         active: false,
@@ -193,6 +246,62 @@ function spendPersistentPoints(cost) {
     notifyPointsListeners();
     return true;
 }
+const scooterListeners = new Set();
+let scooterHydrated = false;
+let scooterInitPromise = null;
+function notifyScooterListeners() {
+    const unlocked = sharedGameState.scooterUnlocked;
+    for (const fn of scooterListeners){
+        try {
+            fn(unlocked);
+        } catch  {}
+    }
+}
+function onScooterUnlockedChanged(listener) {
+    scooterListeners.add(listener);
+    return ()=>{
+        scooterListeners.delete(listener);
+    };
+}
+function isScooterUnlocked() {
+    if (!sharedGameState.scooterUnlocked && isScooterUnlockedSync()) {
+        sharedGameState.scooterUnlocked = true;
+    }
+    return sharedGameState.scooterUnlocked;
+}
+function initScooterUnlocked() {
+    if (isScooterUnlocked()) {
+        scooterHydrated = true;
+        return Promise.resolve(true);
+    }
+    if (scooterHydrated) {
+        return Promise.resolve(sharedGameState.scooterUnlocked);
+    }
+    if (!scooterInitPromise) {
+        scooterInitPromise = loadScooterUnlocked().then((unlocked)=>{
+            scooterHydrated = true;
+            if (unlocked && !sharedGameState.scooterUnlocked) {
+                sharedGameState.scooterUnlocked = true;
+                notifyScooterListeners();
+            }
+            return sharedGameState.scooterUnlocked;
+        }).catch(()=>{
+            scooterHydrated = true;
+            return sharedGameState.scooterUnlocked;
+        });
+    }
+    return scooterInitPromise;
+}
+function unlockScooter() {
+    const wasUnlocked = sharedGameState.scooterUnlocked;
+    sharedGameState.scooterUnlocked = true;
+    scooterHydrated = true;
+    void saveScooterUnlocked();
+    if (!wasUnlocked) {
+        notifyScooterListeners();
+    }
+    return true;
+}
 function syncAudioState(bgm, muted) {
     sharedGameState.muted = muted;
     sharedGameState.audio = {
@@ -208,7 +317,6 @@ function updateGlobalState(partial) {
 }
 
 
-
 exports.INITIAL_LIVES = INITIAL_LIVES;
 exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
 exports.sharedGameState = sharedGameState;
@@ -217,6 +325,10 @@ exports.initPersistentPoints = initPersistentPoints;
 exports.getPersistentPoints = getPersistentPoints;
 exports.addPersistentPoints = addPersistentPoints;
 exports.spendPersistentPoints = spendPersistentPoints;
+exports.onScooterUnlockedChanged = onScooterUnlockedChanged;
+exports.isScooterUnlocked = isScooterUnlocked;
+exports.initScooterUnlocked = initScooterUnlocked;
+exports.unlockScooter = unlockScooter;
 exports.syncAudioState = syncAudioState;
 exports.setGlobalScreen = setGlobalScreen;
 exports.updateGlobalState = updateGlobalState;
@@ -1474,7 +1586,6 @@ class SoundManager {
     }
 }
 const soundManager = new SoundManager();
-
 
 
 exports.soundManager = soundManager;
@@ -4368,7 +4479,6 @@ function getLevelConfig(index) {
 }
 
 
-
 exports.WORLD_WIDTH = WORLD_WIDTH;
 exports.WORLD_HEIGHT = WORLD_HEIGHT;
 exports.DEATH_Y = DEATH_Y;
@@ -4456,6 +4566,7 @@ class BootScene extends Phaser.Scene {
         this.load.image('hotpot', 'assets/sprites/hotpot.png');
         this.load.image('hotpot_dizzy', 'assets/sprites/hotpot_dizzy.png');
         this.load.image('hero', 'assets/sprites/hero.png');
+        this.load.image('hero_ride', 'assets/sprites/hero_ride.png');
         this.load.image('girlfriend', 'assets/sprites/girlfriend.png');
         this.load.image('boss', 'assets/sprites/boss.png');
         this.load.image('boss_roll', 'assets/sprites/boss_roll.png');
@@ -4859,7 +4970,6 @@ class BootScene extends Phaser.Scene {
 }
 
 
-
 exports.BootScene = BootScene;
 
 //# sourceURL=src/scenes/BootScene.ts
@@ -4868,7 +4978,7 @@ exports.BootScene = BootScene;
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { LEVELS } = __require("src/levelData.ts");
-const { getPersistentPoints, INITIAL_LIVES, initPersistentPoints, onPointsChanged, setGlobalScreen, sharedGameState, updateGlobalState } = __require("src/stateBridge.ts");
+const { getPersistentPoints, INITIAL_LIVES, initPersistentPoints, initScooterUnlocked, isScooterUnlocked, onPointsChanged, onScooterUnlockedChanged, setGlobalScreen, sharedGameState, updateGlobalState } = __require("src/stateBridge.ts");
 class TitleScene extends Phaser.Scene {
     skyTile;
     hillsTile;
@@ -4882,6 +4992,7 @@ class TitleScene extends Phaser.Scene {
     flowerProp;
     titleContainer;
     startBtnContainer;
+    scooterBadgeContainer;
     hintText;
     muteBtnContainer;
     muteLabel;
@@ -4891,6 +5002,7 @@ class TitleScene extends Phaser.Scene {
     _starting = false;
     animTime = 0;
     unsubPoints;
+    unsubScooter;
     constructor(){
         super({
             key: 'TitleScene'
@@ -4902,6 +5014,7 @@ class TitleScene extends Phaser.Scene {
     }
     create() {
         void initPersistentPoints();
+        void initScooterUnlocked();
         setGlobalScreen('title');
         soundManager.queueBgm('title');
         updateGlobalState({
@@ -4913,6 +5026,7 @@ class TitleScene extends Phaser.Scene {
             lives: INITIAL_LIVES,
             points: getPersistentPoints(),
             muted: soundManager.isMuted(),
+            scooterUnlocked: isScooterUnlocked(),
             audio: {
                 bgm: soundManager.getCurrentBgm(),
                 muted: soundManager.isMuted()
@@ -4921,7 +5035,8 @@ class TitleScene extends Phaser.Scene {
                 ...sharedGameState.player,
                 hp: 3,
                 maxHp: 3,
-                lives: INITIAL_LIVES
+                lives: INITIAL_LIVES,
+                riding: false
             }
         });
         const { width, height } = this.scale;
@@ -5057,6 +5172,32 @@ class TitleScene extends Phaser.Scene {
             btnText,
             btnHit
         ]);
+        this.scooterBadgeContainer = this.add.container(0, 0);
+        const scooterBadgeBg = this.add.graphics();
+        scooterBadgeBg.fillStyle(0x145746, 0.86);
+        scooterBadgeBg.fillRoundedRect(-84, -17, 168, 34, 17);
+        scooterBadgeBg.lineStyle(2.5, 0x7ff5cc, 0.96);
+        scooterBadgeBg.strokeRoundedRect(-84, -17, 168, 34, 17);
+        const scooterIcon = this.add.image(-58, 0, 'hero_ride').setOrigin(0.5).setScale(28 / 1216);
+        const scooterLabel = this.add.text(12, 0, '小电驴已解锁', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '14px',
+            fontStyle: 'bold',
+            color: '#d8fff1',
+            stroke: '#0c3b30',
+            strokeThickness: 3
+        }).setOrigin(0.5);
+        this.scooterBadgeContainer.add([
+            scooterBadgeBg,
+            scooterIcon,
+            scooterLabel
+        ]);
+        this.scooterBadgeContainer.setVisible(isScooterUnlocked());
+        this.unsubScooter = onScooterUnlockedChanged((unlocked)=>{
+            if (this.scooterBadgeContainer && this.scooterBadgeContainer.active) {
+                this.scooterBadgeContainer.setVisible(unlocked);
+            }
+        });
         const isCoarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
         const hintCopy = isCoarse ? '触屏按键：左下角移动 · 右下角跳跃 / 冲刺' : '键盘方向键 / AD 移动 · 空格 / W / ↑ 跳跃 · Shift / K 冲刺';
         this.hintText = this.add.text(0, 0, hintCopy, {
@@ -5103,6 +5244,10 @@ class TitleScene extends Phaser.Scene {
             if (this.unsubPoints) {
                 this.unsubPoints();
                 this.unsubPoints = undefined;
+            }
+            if (this.unsubScooter) {
+                this.unsubScooter();
+                this.unsubScooter = undefined;
             }
         });
         this.layout();
@@ -5158,7 +5303,9 @@ class TitleScene extends Phaser.Scene {
         const titleScale = Math.min(1, Math.min((w - 40) / 480, h / (compact ? 540 : 500)));
         this.titleContainer.setPosition(w * 0.5, compact ? h * 0.43 : h * 0.37).setScale(titleScale);
         const btnScale = compact ? 0.78 : 1.0;
-        this.startBtnContainer.setPosition(w * 0.5, compact ? h * 0.69 : h * 0.63).setScale(btnScale);
+        const startBtnY = compact ? h * 0.69 : h * 0.63;
+        this.startBtnContainer.setPosition(w * 0.5, startBtnY).setScale(btnScale);
+        this.scooterBadgeContainer.setPosition(w * 0.5, startBtnY + (compact ? 40 : 52)).setScale(compact ? 0.82 : 1.0);
         this.hintText.setPosition(w * 0.5, groundY + groundHeight * 0.52).setFontSize(compact ? '13px' : '15px');
         this.pointsPillContainer.setPosition(compact ? 14 : 18, compact ? 12 : 16).setScale(compact ? 0.85 : 1);
         this.muteBtnContainer.setPosition(w - 40, 38).setScale(compact ? 0.85 : 1);
@@ -5182,7 +5329,6 @@ class TitleScene extends Phaser.Scene {
 }
 
 
-
 exports.TitleScene = TitleScene;
 
 //# sourceURL=src/scenes/TitleScene.ts
@@ -5192,9 +5338,10 @@ const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { getLevelConfig, LEVELS } = __require("src/levelData.ts");
 const { vibrate } = __require("src/platform.ts");
-const { addPersistentPoints, CONTINUE_POINTS_COST, getPersistentPoints, INITIAL_LIVES, onPointsChanged, spendPersistentPoints, updateGlobalState } = __require("src/stateBridge.ts");
+const { addPersistentPoints, CONTINUE_POINTS_COST, getPersistentPoints, INITIAL_LIVES, isScooterUnlocked, onPointsChanged, spendPersistentPoints, unlockScooter, updateGlobalState } = __require("src/stateBridge.ts");
 const { ArenaPillarDef, BossPhase, CoinDef, FallingRockHazardDef, GameScreen, LevelConfig, MilkTeaDef, MovingPlatformDef, MudZoneDef, PatrolEnemyDef, SkillType } = __require("src/types.ts");
 const HERO_SCALE = 0.34;
+const HERO_RIDE_SCALE = 0.085;
 const BOSS_ROLL_SCALE = 0.45;
 const GF_SCALE = 0.34;
 const PATROL_CONE_SCALE = 0.112;
@@ -5226,6 +5373,7 @@ const HUD_DODGE_EXIT_Y = 156;
 const HUD_DODGE_FADE_SPEED = 4.5;
 const GRAVITY = 1580;
 const MOVE_SPEED = 315;
+const RIDE_SPEED_MULT = 1.6;
 const MUD_SPEED_MULT = 0.55;
 const MUD_JUMP_MULT = 0.92;
 const JUMP_VEL = -660;
@@ -5314,6 +5462,9 @@ class GameScene extends Phaser.Scene {
     inMud = false;
     mudBubbleTimer = 0;
     atmosphereTimer = 0;
+    isRiding = false;
+    startedLevelRiding = false;
+    rideVfxTimer = 0;
     coyoteTimer = 0;
     jumpBufferTimer = 0;
     airborneDebounce = 0;
@@ -5360,12 +5511,14 @@ class GameScene extends Phaser.Scene {
     keyEnter;
     keyShift;
     keyK;
+    keyC;
     touchLeft = false;
     touchRight = false;
     touchJumpHeld = false;
     touchDashHeld = false;
     prevJumpPressed = false;
     prevDashPressed = false;
+    prevRidePressed = false;
     hudCam;
     hudContainer;
     statusGroup;
@@ -5419,6 +5572,10 @@ class GameScene extends Phaser.Scene {
     touchJumpRing;
     touchDashBtn;
     touchDashRing;
+    touchRideBtn;
+    touchRideBg;
+    touchRideRing;
+    touchRideIcon;
     _restarting = false;
     constructor(){
         super({
@@ -5457,6 +5614,9 @@ class GameScene extends Phaser.Scene {
         this.inMud = false;
         this.mudBubbleTimer = 0;
         this.atmosphereTimer = 0;
+        this.isRiding = false;
+        this.startedLevelRiding = false;
+        this.rideVfxTimer = 0;
         this.coyoteTimer = 0;
         this.jumpBufferTimer = 0;
         this.airborneDebounce = 0;
@@ -5515,6 +5675,7 @@ class GameScene extends Phaser.Scene {
         this.touchDashHeld = false;
         this.prevJumpPressed = false;
         this.prevDashPressed = false;
+        this.prevRidePressed = false;
         this.movingPlatforms = [];
         this.ridingPlatform = null;
         this.patrolEnemies = [];
@@ -5614,6 +5775,7 @@ class GameScene extends Phaser.Scene {
         this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
         this.keyShift = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
         this.keyK = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.K);
+        this.keyC = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
         this.cameras.main.setBounds(0, 0, this.level.worldWidth, this.level.worldHeight);
         this.cameras.main.startFollow(this.hero, true, 0.12, 0.11, -40, 35);
         this.hudCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
@@ -6052,15 +6214,20 @@ class GameScene extends Phaser.Scene {
             this.physics.add.overlap(this.hero, sprite, ()=>this.onHeroPatrolOverlap(runtime));
         }
     }
+    getHeroBaseScale() {
+        return this.isRiding ? HERO_RIDE_SCALE : HERO_SCALE;
+    }
     syncHeroHitbox() {
         const body = this.hero.body;
         if (!body) return;
         const fw = this.hero.frame.width;
         const fh = this.hero.frame.height;
-        const bodyW = 96;
-        const bodyH = 210;
+        const scaleRatio = HERO_SCALE / this.getHeroBaseScale();
+        const bodyW = 96 * scaleRatio;
+        const bodyH = 210 * scaleRatio;
+        const bottomPad = 4 * scaleRatio;
         body.setSize(bodyW, bodyH, false);
-        body.setOffset((fw - bodyW) / 2, fh - bodyH - 4);
+        body.setOffset((fw - bodyW) / 2, fh - bodyH - bottomPad);
     }
     syncBossHitbox(mode) {
         const body = this.boss.body;
@@ -6366,6 +6533,8 @@ class GameScene extends Phaser.Scene {
             if (down) soundManager.unlock();
         }, 'dash');
         this.touchDashBtn.setVisible(false);
+        this.touchRideBtn = this.createRideToggleButton();
+        this.touchRideBtn.setVisible(false);
         this.buildLetterbox();
         this.victoryOverlay = this.buildVictoryOverlay();
         this.allClearOverlay = this.buildAllClearOverlay();
@@ -6382,6 +6551,7 @@ class GameScene extends Phaser.Scene {
             this.touchRightBtn,
             this.touchDashBtn,
             this.touchJumpBtn,
+            this.touchRideBtn,
             this.letterboxTopContainer,
             this.muteContainer,
             this.cutsceneSkipContainer,
@@ -6513,6 +6683,53 @@ class GameScene extends Phaser.Scene {
             hit
         ]);
         return container;
+    }
+    createRideToggleButton() {
+        const container = this.add.container(0, 0);
+        const r = 28;
+        this.touchRideRing = this.add.circle(0, 0, r + 5, 0x5ef2c0, 0).setStrokeStyle(3, 0x8dffda, 0.92);
+        this.touchRideBg = this.add.graphics();
+        this.touchRideIcon = this.add.image(0, 1, 'hero_ride').setOrigin(0.5).setScale(42 / 1216);
+        const hit = this.add.zone(0, 0, r * 2 + 14, r * 2 + 14).setInteractive({
+            useHandCursor: true
+        });
+        hit.on('pointerdown', ()=>{
+            soundManager.unlock();
+            this.toggleRiding();
+        });
+        container.add([
+            this.touchRideRing,
+            this.touchRideBg,
+            this.touchRideIcon,
+            hit
+        ]);
+        this.updateTouchRideVisual();
+        return container;
+    }
+    updateTouchRideVisual() {
+        if (!this.touchRideBg) return;
+        const r = 28;
+        const active = this.isRiding;
+        const fillColor = active ? 0x2ec995 : 0x4b6862;
+        const shadowColor = active ? 0x127858 : 0x2c3f3b;
+        this.touchRideBg.clear();
+        this.touchRideBg.fillStyle(shadowColor, 0.92);
+        this.touchRideBg.fillCircle(0, 4, r);
+        this.touchRideBg.fillStyle(fillColor, active ? 0.94 : 0.80);
+        this.touchRideBg.fillCircle(0, 0, r);
+        this.touchRideBg.fillStyle(0xffffff, active ? 0.28 : 0.16);
+        this.touchRideBg.fillEllipse(0, -r * 0.36, r * 1.15, r * 0.48);
+        this.touchRideBg.lineStyle(3, 0xffffff, active ? 0.96 : 0.72);
+        this.touchRideBg.strokeCircle(0, 0, r);
+        if (this.touchRideRing) {
+            this.touchRideRing.setVisible(active);
+        }
+        if (this.touchRideIcon) {
+            this.touchRideIcon.setAlpha(active ? 1 : 0.68);
+        }
+        if (this.touchRideBtn) {
+            this.touchRideBtn.setAlpha(active ? 1 : 0.78);
+        }
     }
     buildVictoryOverlay() {
         const container = this.add.container(0, 0).setVisible(false);
@@ -6878,9 +7095,11 @@ class GameScene extends Phaser.Scene {
         this.cutsceneSkipContainer.setPosition(w - 80, h - 42).setScale(compact ? 0.88 : 1.0);
         const btnScale = compact ? 0.86 : 1.0;
         const bottomY = h - (compact ? 48 : 62);
+        const jumpX = w - (compact ? 58 : 74);
         this.touchLeftBtn.setPosition(compact ? 54 : 68, bottomY).setScale(btnScale);
         this.touchRightBtn.setPosition(compact ? 136 : 162, bottomY).setScale(btnScale);
-        this.touchJumpBtn.setPosition(w - (compact ? 58 : 74), bottomY).setScale(btnScale);
+        this.touchJumpBtn.setPosition(jumpX, bottomY).setScale(btnScale);
+        this.touchRideBtn.setPosition(jumpX, bottomY - (compact ? 74 : 88)).setScale(btnScale);
         this.touchDashBtn.setPosition(w - (compact ? 140 : 172), bottomY).setScale(btnScale);
         const vScale = Math.min(1, Math.min((w - 32) / 440, (h - 48) / 310));
         this.victoryOverlay.setPosition(w / 2, h * 0.44).setScale(vScale);
@@ -7139,7 +7358,9 @@ class GameScene extends Phaser.Scene {
         this.hero.setPosition(start.x, start.y);
         this.hero.setVelocity(0, 0);
         this.hero.setTexture('hero');
+        this.hero.setScale(HERO_SCALE);
         this.hero.setFlipX(false);
+        this.syncHeroHitbox();
         this.girlfriend.setPosition(gfStart.x, gfStart.y);
         this.girlfriend.setTexture('girlfriend');
         this.girlfriend.setFlipX(false);
@@ -7166,8 +7387,11 @@ class GameScene extends Phaser.Scene {
         const bossCfg = this.level.boss;
         this.hideSpeech();
         this.cutsceneSkipContainer.setVisible(false);
-        this.setTouchControlsVisible(true);
         this.screenState = 'playing';
+        const scooterUnlocked = isScooterUnlocked();
+        this.startedLevelRiding = scooterUnlocked;
+        this.applyRidingState(scooterUnlocked, false);
+        this.setTouchControlsVisible(true);
         this.girlfriend.setPosition(arena.girlfriendBalconyX, arena.girlfriendBalconyY + 2);
         this.girlfriend.stop();
         this.girlfriend.setTexture('girlfriend');
@@ -7197,6 +7421,11 @@ class GameScene extends Phaser.Scene {
         this.touchLeftBtn.setVisible(visible);
         this.touchRightBtn.setVisible(visible);
         this.touchJumpBtn.setVisible(visible);
+        const showRide = visible && isScooterUnlocked();
+        this.touchRideBtn.setVisible(showRide);
+        if (showRide) {
+            this.updateTouchRideVisual();
+        }
         const showDash = visible && this.level.treasure.skill === 'dash';
         this.touchDashBtn.setVisible(showDash);
         if (showDash) {
@@ -7663,16 +7892,17 @@ class GameScene extends Phaser.Scene {
                 this.skillAfterimageTimer = 0.30;
                 this.skillAfterimageStep = 0.045;
                 this.spawnHeroAfterimage(this.level.treasure.primaryColor);
+                const bounceBaseScale = this.getHeroBaseScale();
                 this.tweens.killTweensOf(this.hero);
-                this.hero.setScale(HERO_SCALE * 1.28, HERO_SCALE * 0.72);
+                this.hero.setScale(bounceBaseScale * 1.28, bounceBaseScale * 0.72);
                 this.tweens.add({
                     targets: this.hero,
-                    scaleX: HERO_SCALE * 0.80,
-                    scaleY: HERO_SCALE * 1.24,
+                    scaleX: bounceBaseScale * 0.80,
+                    scaleY: bounceBaseScale * 1.24,
                     duration: 115,
                     yoyo: true,
                     onComplete: ()=>{
-                        if (this.hero?.active) this.hero.setScale(HERO_SCALE);
+                        if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
                     }
                 });
             } else {
@@ -7811,13 +8041,64 @@ class GameScene extends Phaser.Scene {
         const dashPressed = kbDash || this.touchDashHeld || gpDash;
         const dashJustPressed = dashPressed && !this.prevDashPressed;
         this.prevDashPressed = dashPressed;
+        const ridePressed = Boolean(this.keyC?.isDown);
+        const rideJustPressed = ridePressed && !this.prevRidePressed;
+        this.prevRidePressed = ridePressed;
         return {
             moveX,
             jumpPressed,
             jumpJustPressed,
             jumpJustReleased,
-            dashJustPressed
+            dashJustPressed,
+            rideJustPressed
         };
+    }
+    applyRidingState(riding, withFeedback) {
+        this.isRiding = riding;
+        this.rideVfxTimer = 0;
+        this.tweens.killTweensOf(this.hero);
+        if (this.hero.anims.isPlaying) {
+            this.hero.stop();
+        }
+        this.hero.setTexture(riding ? 'hero_ride' : 'hero');
+        this.hero.setScale(this.getHeroBaseScale());
+        this.syncHeroHitbox();
+        this.updateTouchRideVisual();
+        if (withFeedback) {
+            const baseScale = this.getHeroBaseScale();
+            soundManager.playClick();
+            this.spawnRideToggleEffect(this.hero.x, this.hero.y - 34, riding);
+            this.tweens.add({
+                targets: this.hero,
+                scaleX: baseScale * 1.18,
+                scaleY: baseScale * 0.86,
+                duration: 85,
+                yoyo: true,
+                onComplete: ()=>{
+                    if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+                }
+            });
+            if (this.touchRideBtn && this.touchRideBtn.visible) {
+                const compact = this.scale.height < 460 || this.scale.width < 640;
+                const btnScale = compact ? 0.86 : 1.0;
+                this.tweens.killTweensOf(this.touchRideBtn);
+                this.touchRideBtn.setScale(btnScale);
+                this.tweens.add({
+                    targets: this.touchRideBtn,
+                    scaleX: btnScale * 1.16,
+                    scaleY: btnScale * 1.16,
+                    duration: 80,
+                    yoyo: true
+                });
+            }
+        }
+        this.syncStateSnapshot();
+    }
+    toggleRiding() {
+        if (!isScooterUnlocked()) return false;
+        if (this.screenState !== 'playing' && this.screenState !== 'boss') return false;
+        this.applyRidingState(!this.isRiding, true);
+        return this.isRiding;
     }
     endDashIfActive() {
         if (!this.isDashing) return;
@@ -7825,7 +8106,8 @@ class GameScene extends Phaser.Scene {
         this.dashTimer = 0;
         const body = this.hero.body;
         body.setAllowGravity(true);
-        body.setVelocityX(Phaser.Math.Clamp(body.velocity.x, -MOVE_SPEED, MOVE_SPEED));
+        const maxSpeed = MOVE_SPEED * (this.isRiding ? RIDE_SPEED_MULT : 1);
+        body.setVelocityX(Phaser.Math.Clamp(body.velocity.x, -maxSpeed, maxSpeed));
     }
     triggerDash(dirOverride) {
         if (!this.hasDash || this.isDashing || this.dashCooldownTimer > 0 || this.hurtLockTimer > 0) {
@@ -7845,12 +8127,18 @@ class GameScene extends Phaser.Scene {
         vibrate(18);
         this.spawnDashLaunchEffect(this.hero.x, this.hero.y - 34, this.dashDir);
         this.spawnHeroAfterimage(this.level.treasure.primaryColor);
+        const dashBaseScale = this.getHeroBaseScale();
+        this.tweens.killTweensOf(this.hero);
+        this.hero.setScale(dashBaseScale);
         this.tweens.add({
             targets: this.hero,
-            scaleX: HERO_SCALE * 1.24,
-            scaleY: HERO_SCALE * 0.84,
+            scaleX: dashBaseScale * 1.24,
+            scaleY: dashBaseScale * 0.84,
             duration: 95,
-            yoyo: true
+            yoyo: true,
+            onComplete: ()=>{
+                if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+            }
         });
         this.updateTouchDashVisual();
         this.syncStateSnapshot();
@@ -7891,7 +8179,10 @@ class GameScene extends Phaser.Scene {
                 this.spawnDustBurst(this.hero.x, this.hero.y, 2, 0xc77dff);
             }
         }
-        const { moveX, jumpJustPressed, jumpJustReleased, dashJustPressed } = this.readMovementInput();
+        const { moveX, jumpJustPressed, jumpJustReleased, dashJustPressed, rideJustPressed } = this.readMovementInput();
+        if (rideJustPressed && isScooterUnlocked()) {
+            this.toggleRiding();
+        }
         if (dashJustPressed && this.hasDash) {
             this.triggerDash(moveX);
         }
@@ -7911,12 +8202,18 @@ class GameScene extends Phaser.Scene {
         } else {
             if (onGround) {
                 if (this.coyoteTimer <= 0 && body.velocity.y >= 0) {
+                    const landScale = this.getHeroBaseScale();
+                    this.tweens.killTweensOf(this.hero);
+                    this.hero.setScale(landScale);
                     this.tweens.add({
                         targets: this.hero,
-                        scaleX: HERO_SCALE * 1.14,
-                        scaleY: HERO_SCALE * 0.88,
+                        scaleX: landScale * 1.14,
+                        scaleY: landScale * 0.88,
                         duration: 65,
-                        yoyo: true
+                        yoyo: true,
+                        onComplete: ()=>{
+                            if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+                        }
                     });
                 }
                 this.coyoteTimer = COYOTE_TIME;
@@ -7932,9 +8229,11 @@ class GameScene extends Phaser.Scene {
                 this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
             }
             if (this.hurtLockTimer <= 0) {
-                const speedMult = this.inMud ? MUD_SPEED_MULT : 1;
+                const rideMult = this.isRiding ? RIDE_SPEED_MULT : 1;
+                const speedMult = (this.inMud ? MUD_SPEED_MULT : 1) * rideMult;
                 const targetVx = moveX * MOVE_SPEED * speedMult;
-                const accel = onGround ? this.inMud ? 1550 : 2600 : 1850;
+                const baseAccel = onGround ? this.inMud ? 1550 : 2600 : 1850;
+                const accel = baseAccel * rideMult;
                 const diff = targetVx - body.velocity.x;
                 const maxStep = accel * dt;
                 if (Math.abs(diff) <= maxStep) {
@@ -7954,6 +8253,9 @@ class GameScene extends Phaser.Scene {
                     this.coyoteTimer = 0;
                     this.jumpBufferTimer = 0;
                     this.jumpsRemaining = this.hasDoubleJump ? 1 : 0;
+                    const jumpBaseScale = this.getHeroBaseScale();
+                    this.tweens.killTweensOf(this.hero);
+                    this.hero.setScale(jumpBaseScale);
                     if (this.hasHighJump) {
                         soundManager.playBoing();
                         vibrate(14);
@@ -7964,20 +8266,26 @@ class GameScene extends Phaser.Scene {
                         this.spawnHeroAfterimage(this.level.treasure.primaryColor);
                         this.tweens.add({
                             targets: this.hero,
-                            scaleX: HERO_SCALE * 0.80,
-                            scaleY: HERO_SCALE * 1.24,
+                            scaleX: jumpBaseScale * 0.80,
+                            scaleY: jumpBaseScale * 1.24,
                             duration: 105,
-                            yoyo: true
+                            yoyo: true,
+                            onComplete: ()=>{
+                                if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+                            }
                         });
                     } else {
                         soundManager.playJump();
                         this.spawnDustBurst(this.hero.x, this.hero.y, 6, this.inMud ? 0xc77dff : 0xfff5d6);
                         this.tweens.add({
                             targets: this.hero,
-                            scaleX: HERO_SCALE * 0.86,
-                            scaleY: HERO_SCALE * 1.15,
+                            scaleX: jumpBaseScale * 0.86,
+                            scaleY: jumpBaseScale * 1.15,
                             duration: 85,
-                            yoyo: true
+                            yoyo: true,
+                            onComplete: ()=>{
+                                if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+                            }
                         });
                     }
                 } else if (this.hasDoubleJump && this.jumpsRemaining > 0) {
@@ -7992,12 +8300,18 @@ class GameScene extends Phaser.Scene {
                     this.spawnHeroAfterimage(0x6ffff0);
                     this.skillAfterimageTimer = 0.24;
                     this.skillAfterimageStep = 0.048;
+                    const djBaseScale = this.getHeroBaseScale();
+                    this.tweens.killTweensOf(this.hero);
+                    this.hero.setScale(djBaseScale);
                     this.tweens.add({
                         targets: this.hero,
-                        scaleX: HERO_SCALE * 0.82,
-                        scaleY: HERO_SCALE * 1.20,
+                        scaleX: djBaseScale * 0.82,
+                        scaleY: djBaseScale * 1.20,
                         duration: 95,
-                        yoyo: true
+                        yoyo: true,
+                        onComplete: ()=>{
+                            if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+                        }
                     });
                 }
             }
@@ -8013,7 +8327,25 @@ class GameScene extends Phaser.Scene {
                 this.spawnHeroAfterimage(this.skillAfterimageTint);
             }
         }
-        if (this.isDashing) {
+        if (this.isRiding && onGround && Math.abs(body.velocity.x) > 80 && !this.isDashing) {
+            this.rideVfxTimer += dt;
+            if (this.rideVfxTimer >= 0.12) {
+                this.rideVfxTimer = 0;
+                this.spawnRideTrail(Math.sign(body.velocity.x), Math.abs(body.velocity.x));
+            }
+        } else {
+            this.rideVfxTimer = 0;
+        }
+        if (this.isRiding) {
+            if (this.hero.anims.isPlaying) {
+                this.hero.stop();
+            }
+            if (this.hero.texture.key !== 'hero_ride') {
+                this.hero.setTexture('hero_ride');
+                this.hero.setScale(HERO_RIDE_SCALE);
+                this.syncHeroHitbox();
+            }
+        } else if (this.isDashing) {
             this.hero.play('hero_jump_air', true);
         } else if (!onGround && this.airborneDebounce > 0.04) {
             const curKey = this.hero.anims.currentAnim?.key;
@@ -9151,6 +9483,9 @@ class GameScene extends Phaser.Scene {
         this.touchRight = false;
         this.touchJumpHeld = false;
         this.touchDashHeld = false;
+        if (this.level.victoryExtraLine) {
+            unlockScooter();
+        }
         const heroBody = this.hero.body;
         heroBody.setVelocityX(0);
         soundManager.setBgmTempo(1.0);
@@ -9202,7 +9537,9 @@ class GameScene extends Phaser.Scene {
         heroBody.setVelocityX(0);
         if (heroBody.blocked.down) {
             heroBody.setVelocityY(-260);
-            this.hero.play('hero_jump_up', true);
+            if (!this.isRiding) {
+                this.hero.play('hero_jump_up', true);
+            }
         }
         this.confettiTimer += dt;
         if (this.confettiTimer >= 0.45) {
@@ -9275,7 +9612,8 @@ class GameScene extends Phaser.Scene {
             this.hero.setPosition(this.respawnPoint.x, this.respawnPoint.y - 6);
         }
         this.hero.stop();
-        this.hero.setTexture('hero');
+        this.hero.setTexture(this.isRiding ? 'hero_ride' : 'hero');
+        this.hero.setScale(this.getHeroBaseScale());
         this.hero.setAlpha(0.85);
         this.toastTimer = 0;
         this.toastContainer.setVisible(false);
@@ -9338,13 +9676,16 @@ class GameScene extends Phaser.Scene {
         this.airborneDebounce = 0;
         this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
         this.updateTouchDashVisual();
+        this.isRiding = this.startedLevelRiding;
+        this.rideVfxTimer = 0;
         this.tweens.killTweensOf(this.hero);
         this.hero.stop();
-        this.hero.setTexture('hero');
-        this.hero.setScale(HERO_SCALE);
+        this.hero.setTexture(this.isRiding ? 'hero_ride' : 'hero');
+        this.hero.setScale(this.getHeroBaseScale());
         this.hero.setAlpha(1);
         this.hero.setFlipX(false);
         this.syncHeroHitbox();
+        this.updateTouchRideVisual();
         const spawnX = this.respawnPoint.x;
         const spawnY = this.respawnPoint.y - 6;
         const body = this.hero.body;
@@ -9456,6 +9797,51 @@ class GameScene extends Phaser.Scene {
         this.updateLivesHud();
         this.syncStateSnapshot();
         return this.playerLives;
+    }
+    spawnRideToggleEffect(x, y, mounted) {
+        const tint = mounted ? 0x5ef2c0 : 0xffe6a3;
+        const ring = this.add.circle(x, y, 16, tint, 0.28).setStrokeStyle(3, 0xffffff, 0.92).setDepth(15);
+        this.hudCam.ignore(ring);
+        this.tweens.add({
+            targets: ring,
+            scale: 2.9,
+            alpha: 0,
+            duration: 210,
+            ease: 'Cubic.easeOut',
+            onComplete: ()=>ring.destroy()
+        });
+        this.spawnDustBurst(x, y + 26, 5, tint);
+    }
+    spawnRideTrail(moveDir, speed) {
+        const rearX = this.hero.x - moveDir * 28;
+        const wheelY = this.hero.y - 5;
+        const dustTint = this.inMud ? 0xc77dff : 0xf0f8f5;
+        const puff = this.add.image(rearX + Phaser.Math.Between(-4, 4), wheelY, 'p_circle').setTint(dustTint).setScale(Phaser.Math.FloatBetween(0.18, 0.28)).setAlpha(0.48).setDepth(11);
+        this.hudCam.ignore(puff);
+        this.tweens.add({
+            targets: puff,
+            x: puff.x - moveDir * Phaser.Math.Between(14, 28),
+            y: puff.y - Phaser.Math.Between(4, 14),
+            scale: 0.06,
+            alpha: 0,
+            duration: Phaser.Math.Between(210, 290),
+            ease: 'Quad.easeOut',
+            onComplete: ()=>puff.destroy()
+        });
+        if (speed > 260 && Math.random() < 0.55) {
+            const lineY = this.hero.y - Phaser.Math.Between(18, 56);
+            const streak = this.add.rectangle(rearX - moveDir * 4, lineY, Phaser.Math.Between(12, 20), 2, 0xe6fff7, 0.42).setDepth(11);
+            this.hudCam.ignore(streak);
+            this.tweens.add({
+                targets: streak,
+                x: streak.x - moveDir * Phaser.Math.Between(22, 38),
+                scaleX: 0.35,
+                alpha: 0,
+                duration: 170,
+                ease: 'Quad.easeOut',
+                onComplete: ()=>streak.destroy()
+            });
+        }
     }
     spawnDustBurst(x, y, count, tint) {
         for(let i = 0; i < count; i++){
@@ -9775,6 +10161,7 @@ class GameScene extends Phaser.Scene {
             lives: this.playerLives,
             elapsedSeconds: Math.round(this.elapsedSeconds * 10) / 10,
             muted,
+            scooterUnlocked: isScooterUnlocked(),
             audio: {
                 bgm,
                 muted
@@ -9796,7 +10183,8 @@ class GameScene extends Phaser.Scene {
                 dashCooldown: Math.round(this.dashCooldownTimer * 100) / 100,
                 hp: this.heroHp,
                 maxHp: this.heroMaxHp,
-                lives: this.playerLives
+                lives: this.playerLives,
+                riding: this.isRiding
             },
             boss: {
                 active: this.bossActive,
@@ -9813,7 +10201,6 @@ class GameScene extends Phaser.Scene {
 }
 
 
-
 exports.GameScene = GameScene;
 
 //# sourceURL=src/scenes/GameScene.ts
@@ -9825,7 +10212,7 @@ const { LEVELS } = __require("src/levelData.ts");
 const { BootScene } = __require("src/scenes/BootScene.ts");
 const { GameScene } = __require("src/scenes/GameScene.ts");
 const { TitleScene } = __require("src/scenes/TitleScene.ts");
-const { addPersistentPoints, INITIAL_LIVES, initPersistentPoints, sharedGameState } = __require("src/stateBridge.ts");
+const { addPersistentPoints, INITIAL_LIVES, initPersistentPoints, initScooterUnlocked, sharedGameState } = __require("src/stateBridge.ts");
 function enableTileSpriteHardwareRepeat(game) {
     const nodes = game.renderer?.renderNodes;
     const submitter = nodes?.getNode?.('SubmitterTileSprite');
@@ -9849,6 +10236,7 @@ function enableTileSpriteHardwareRepeat(game) {
     };
 }
 void initPersistentPoints();
+void initScooterUnlocked();
 const config = {
     type: Phaser.AUTO,
     parent: 'game-container',
@@ -9971,7 +10359,6 @@ window.game = {
         return safe;
     }
 };
-
 
 
 //# sourceURL=src/main.ts

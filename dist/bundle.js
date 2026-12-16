@@ -5,13 +5,54 @@
     "phaser": function(exports, module) { module.exports = globalThis.Phaser; },
     "src/types.ts": function(exports, module, __require) {
 
-
 //# sourceURL=src/types.ts
     },
     "src/platform.ts": function(exports, module, __require) {
+const { SkillType } = __require("src/types.ts");
 const memoryFallback = new Map();
 const POINTS_STORAGE_KEY = 'super_delivery_points_v1';
 const SCOOTER_UNLOCKED_KEY = 'sd_scooter_unlocked';
+const SCOOTER_TIER_KEY = 'sd_scooter_tier';
+const SEASON1_CLEAR_KEY = 'sd_season1_clear';
+const SKILL_CHOICE_KEY = 'sd_skill_choice';
+const VALID_SKILL_CHOICES = new Set([
+    'doubleJump',
+    'highJump',
+    'highBounce',
+    'dash',
+    'glide',
+    'fireball',
+    'magnet',
+    'starflight'
+]);
+function readLocalSync(key) {
+    try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            return window.localStorage.getItem(key);
+        }
+    } catch  {}
+    return memoryFallback.get(key) ?? null;
+}
+function writeLocalSync(key, value) {
+    memoryFallback.set(key, value);
+    try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(key, value);
+        }
+    } catch  {}
+}
+function parseScooterTier(raw) {
+    if (raw === null || raw === undefined || raw === '') return 0;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return 0;
+    const floored = Math.floor(n);
+    if (floored < 1) return 0;
+    return Math.min(4, floored);
+}
+function parseSkillChoice(raw) {
+    if (!raw || !VALID_SKILL_CHOICES.has(raw)) return null;
+    return raw;
+}
 async function saveValue(key, value) {
     memoryFallback.set(key, value);
     try {
@@ -56,53 +97,120 @@ async function loadPoints() {
     if (!Number.isFinite(parsed) || parsed < 0) return 0;
     return Math.floor(parsed);
 }
-function isScooterUnlockedSync() {
-    if (memoryFallback.get(SCOOTER_UNLOCKED_KEY) === '1') {
-        return true;
+function getScooterTierSync() {
+    const tier = parseScooterTier(readLocalSync(SCOOTER_TIER_KEY));
+    if (tier >= 1) return tier;
+    if (readLocalSync(SCOOTER_UNLOCKED_KEY) === '1') {
+        return 1;
     }
-    try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-            return window.localStorage.getItem(SCOOTER_UNLOCKED_KEY) === '1';
-        }
-    } catch  {}
-    return false;
+    return 0;
 }
-async function saveScooterUnlocked() {
-    memoryFallback.set(SCOOTER_UNLOCKED_KEY, '1');
-    try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-            window.localStorage.setItem(SCOOTER_UNLOCKED_KEY, '1');
-        }
-    } catch  {}
+function isScooterUnlockedSync() {
+    return getScooterTierSync() >= 1;
+}
+async function saveScooterTier(tier) {
+    const safe = Math.max(0, Math.min(4, Math.floor(Number.isFinite(tier) ? tier : 0)));
+    if (safe <= 0) return;
+    const str = String(safe);
+    writeLocalSync(SCOOTER_TIER_KEY, str);
+    writeLocalSync(SCOOTER_UNLOCKED_KEY, '1');
     try {
         if (window.pillowfort?.storage?.set) {
+            await window.pillowfort.storage.set(SCOOTER_TIER_KEY, str);
             await window.pillowfort.storage.set(SCOOTER_UNLOCKED_KEY, '1');
         }
     } catch  {}
 }
+async function saveScooterUnlocked() {
+    const next = Math.max(1, getScooterTierSync());
+    await saveScooterTier(next);
+}
+async function loadScooterTier() {
+    let best = getScooterTierSync();
+    try {
+        if (window.pillowfort?.storage?.get) {
+            const [remoteTierRaw, remoteUnlockedRaw] = await Promise.all([
+                Promise.race([
+                    Promise.resolve(window.pillowfort.storage.get(SCOOTER_TIER_KEY)),
+                    new Promise((resolve)=>setTimeout(()=>resolve(null), 400))
+                ]),
+                Promise.race([
+                    Promise.resolve(window.pillowfort.storage.get(SCOOTER_UNLOCKED_KEY)),
+                    new Promise((resolve)=>setTimeout(()=>resolve(null), 400))
+                ])
+            ]);
+            const remoteTier = parseScooterTier(remoteTierRaw != null ? String(remoteTierRaw) : null);
+            const legacyTier = remoteUnlockedRaw === '1' ? 1 : 0;
+            const merged = Math.max(best, remoteTier, legacyTier);
+            if (merged > best) {
+                best = merged;
+                writeLocalSync(SCOOTER_TIER_KEY, String(best));
+                writeLocalSync(SCOOTER_UNLOCKED_KEY, '1');
+            }
+        }
+    } catch  {}
+    return best;
+}
 async function loadScooterUnlocked() {
-    if (isScooterUnlockedSync()) {
-        memoryFallback.set(SCOOTER_UNLOCKED_KEY, '1');
-        return true;
-    }
+    const tier = await loadScooterTier();
+    return tier >= 1;
+}
+function isSeason1ClearedSync() {
+    return readLocalSync(SEASON1_CLEAR_KEY) === '1';
+}
+async function saveSeason1Cleared() {
+    writeLocalSync(SEASON1_CLEAR_KEY, '1');
+    try {
+        if (window.pillowfort?.storage?.set) {
+            await window.pillowfort.storage.set(SEASON1_CLEAR_KEY, '1');
+        }
+    } catch  {}
+}
+async function loadSeason1Cleared() {
+    if (isSeason1ClearedSync()) return true;
     try {
         if (window.pillowfort?.storage?.get) {
             const res = await Promise.race([
-                Promise.resolve(window.pillowfort.storage.get(SCOOTER_UNLOCKED_KEY)),
+                Promise.resolve(window.pillowfort.storage.get(SEASON1_CLEAR_KEY)),
                 new Promise((resolve)=>setTimeout(()=>resolve(null), 400))
             ]);
             if (res === '1') {
-                memoryFallback.set(SCOOTER_UNLOCKED_KEY, '1');
-                try {
-                    if (typeof window !== 'undefined' && window.localStorage) {
-                        window.localStorage.setItem(SCOOTER_UNLOCKED_KEY, '1');
-                    }
-                } catch  {}
+                writeLocalSync(SEASON1_CLEAR_KEY, '1');
                 return true;
             }
         }
     } catch  {}
     return false;
+}
+function getSkillChoiceSync() {
+    return parseSkillChoice(readLocalSync(SKILL_CHOICE_KEY));
+}
+async function saveSkillChoice(skill) {
+    const val = skill ?? '';
+    writeLocalSync(SKILL_CHOICE_KEY, val);
+    try {
+        if (window.pillowfort?.storage?.set) {
+            await window.pillowfort.storage.set(SKILL_CHOICE_KEY, val);
+        }
+    } catch  {}
+}
+async function loadSkillChoice() {
+    const local = getSkillChoiceSync();
+    if (local) return local;
+    try {
+        if (window.pillowfort?.storage?.get) {
+            const res = await Promise.race([
+                Promise.resolve(window.pillowfort.storage.get(SKILL_CHOICE_KEY)),
+                new Promise((resolve)=>setTimeout(()=>resolve(null), 400))
+            ]);
+            const parsed = parseSkillChoice(res != null ? String(res) : null);
+            if (parsed) {
+                writeLocalSync(SKILL_CHOICE_KEY, parsed);
+                return parsed;
+            }
+        }
+    } catch  {}
+    return null;
 }
 function vibrate(ms) {
     try {
@@ -112,23 +220,49 @@ function vibrate(ms) {
     } catch  {}
 }
 
+exports.parseScooterTier = parseScooterTier;
+exports.parseSkillChoice = parseSkillChoice;
 exports.saveValue = saveValue;
 exports.loadValue = loadValue;
 exports.savePoints = savePoints;
 exports.loadPoints = loadPoints;
+exports.getScooterTierSync = getScooterTierSync;
 exports.isScooterUnlockedSync = isScooterUnlockedSync;
+exports.saveScooterTier = saveScooterTier;
 exports.saveScooterUnlocked = saveScooterUnlocked;
+exports.loadScooterTier = loadScooterTier;
 exports.loadScooterUnlocked = loadScooterUnlocked;
+exports.isSeason1ClearedSync = isSeason1ClearedSync;
+exports.saveSeason1Cleared = saveSeason1Cleared;
+exports.loadSeason1Cleared = loadSeason1Cleared;
+exports.getSkillChoiceSync = getSkillChoiceSync;
+exports.saveSkillChoice = saveSkillChoice;
+exports.loadSkillChoice = loadSkillChoice;
 exports.vibrate = vibrate;
 exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 exports.SCOOTER_UNLOCKED_KEY = SCOOTER_UNLOCKED_KEY;
+exports.SCOOTER_TIER_KEY = SCOOTER_TIER_KEY;
+exports.SEASON1_CLEAR_KEY = SEASON1_CLEAR_KEY;
+exports.SKILL_CHOICE_KEY = SKILL_CHOICE_KEY;
 //# sourceURL=src/platform.ts
     },
     "src/stateBridge.ts": function(exports, module, __require) {
-const { isScooterUnlockedSync, loadPoints, loadScooterUnlocked, savePoints, saveScooterUnlocked } = __require("src/platform.ts");
-const { BgmTrack, GameScreen, GameStateSnapshot } = __require("src/types.ts");
+const { getScooterTierSync, getSkillChoiceSync, isSeason1ClearedSync, loadPoints, loadScooterTier, loadSeason1Cleared, loadSkillChoice, savePoints, saveScooterTier, saveSeason1Cleared, saveSkillChoice } = __require("src/platform.ts");
+const { BgmTrack, GameScreen, GameStateSnapshot, SkillType } = __require("src/types.ts");
 const INITIAL_LIVES = 3;
 const CONTINUE_POINTS_COST = 150;
+const SCOOTER_NAMES = {
+    0: '',
+    1: '小电驴',
+    2: '疾风号',
+    3: '跃野号',
+    4: '云霄号'
+};
+function getScooterName(tier) {
+    const safe = Math.max(0, Math.min(4, Math.floor(Number.isFinite(tier) ? tier : 0)));
+    return SCOOTER_NAMES[safe] ?? '';
+}
+const initialScooterTier = getScooterTierSync();
 const sharedGameState = {
     screen: 'title',
     levelIndex: 0,
@@ -141,7 +275,10 @@ const sharedGameState = {
     lives: INITIAL_LIVES,
     elapsedSeconds: 0,
     muted: false,
-    scooterUnlocked: isScooterUnlockedSync(),
+    scooterUnlocked: initialScooterTier >= 1,
+    scooterTier: initialScooterTier,
+    scooterName: getScooterName(initialScooterTier),
+    skillChoice: getSkillChoiceSync(),
     audio: {
         bgm: null,
         muted: false
@@ -256,10 +393,12 @@ const scooterListeners = new Set();
 let scooterHydrated = false;
 let scooterInitPromise = null;
 function notifyScooterListeners() {
+    const tier = sharedGameState.scooterTier;
     const unlocked = sharedGameState.scooterUnlocked;
+    const name = sharedGameState.scooterName;
     for (const fn of scooterListeners){
         try {
-            fn(unlocked);
+            fn(unlocked, tier, name);
         } catch  {}
     }
 }
@@ -269,44 +408,161 @@ function onScooterUnlockedChanged(listener) {
         scooterListeners.delete(listener);
     };
 }
+function getScooterTier() {
+    const tier = getScooterTierSync();
+    const name = getScooterName(tier);
+    sharedGameState.scooterTier = tier;
+    sharedGameState.scooterName = name;
+    sharedGameState.scooterUnlocked = tier >= 1;
+    return tier;
+}
 function isScooterUnlocked() {
-    if (!sharedGameState.scooterUnlocked && isScooterUnlockedSync()) {
-        sharedGameState.scooterUnlocked = true;
-    }
-    return sharedGameState.scooterUnlocked;
+    return getScooterTier() >= 1;
 }
 function initScooterUnlocked() {
-    if (isScooterUnlocked()) {
-        scooterHydrated = true;
-        return Promise.resolve(true);
-    }
     if (scooterHydrated) {
-        return Promise.resolve(sharedGameState.scooterUnlocked);
+        return Promise.resolve(getScooterTier() >= 1);
     }
     if (!scooterInitPromise) {
-        scooterInitPromise = loadScooterUnlocked().then((unlocked)=>{
+        scooterInitPromise = loadScooterTier().then((tier)=>{
             scooterHydrated = true;
-            if (unlocked && !sharedGameState.scooterUnlocked) {
-                sharedGameState.scooterUnlocked = true;
+            const prevTier = sharedGameState.scooterTier;
+            const nextTier = Math.max(getScooterTierSync(), tier);
+            sharedGameState.scooterTier = nextTier;
+            sharedGameState.scooterName = getScooterName(nextTier);
+            sharedGameState.scooterUnlocked = nextTier >= 1;
+            if (nextTier !== prevTier) {
                 notifyScooterListeners();
             }
-            return sharedGameState.scooterUnlocked;
+            return nextTier;
         }).catch(()=>{
             scooterHydrated = true;
-            return sharedGameState.scooterUnlocked;
+            return getScooterTier();
         });
     }
-    return scooterInitPromise;
+    return scooterInitPromise.then((tier)=>tier >= 1);
 }
-function unlockScooter() {
-    const wasUnlocked = sharedGameState.scooterUnlocked;
-    sharedGameState.scooterUnlocked = true;
+function unlockScooterTier(tier) {
+    const safeTarget = Math.max(1, Math.min(4, Math.floor(Number.isFinite(tier) ? tier : 1)));
+    const prevTier = getScooterTier();
+    const nextTier = Math.max(prevTier, safeTarget);
+    sharedGameState.scooterTier = nextTier;
+    sharedGameState.scooterName = getScooterName(nextTier);
+    sharedGameState.scooterUnlocked = nextTier >= 1;
     scooterHydrated = true;
-    void saveScooterUnlocked();
-    if (!wasUnlocked) {
+    void saveScooterTier(nextTier);
+    if (nextTier !== prevTier) {
         notifyScooterListeners();
     }
+    return nextTier;
+}
+function unlockScooter() {
+    unlockScooterTier(1);
     return true;
+}
+const season1Listeners = new Set();
+let season1ClearedCache = isSeason1ClearedSync();
+let season1Hydrated = false;
+let season1InitPromise = null;
+function notifySeason1Listeners() {
+    for (const fn of season1Listeners){
+        try {
+            fn(season1ClearedCache);
+        } catch  {}
+    }
+}
+function onSeason1ClearChanged(listener) {
+    season1Listeners.add(listener);
+    return ()=>{
+        season1Listeners.delete(listener);
+    };
+}
+function isSeason1Cleared() {
+    season1ClearedCache = isSeason1ClearedSync();
+    return season1ClearedCache;
+}
+function initSeason1Clear() {
+    if (season1Hydrated) {
+        return Promise.resolve(isSeason1Cleared());
+    }
+    if (!season1InitPromise) {
+        season1InitPromise = loadSeason1Cleared().then((cleared)=>{
+            season1Hydrated = true;
+            const prev = season1ClearedCache;
+            season1ClearedCache = cleared || isSeason1ClearedSync();
+            if (season1ClearedCache !== prev) {
+                notifySeason1Listeners();
+            }
+            return season1ClearedCache;
+        }).catch(()=>{
+            season1Hydrated = true;
+            return isSeason1Cleared();
+        });
+    }
+    return season1InitPromise;
+}
+function unlockSeason1Clear() {
+    const prev = isSeason1Cleared();
+    season1ClearedCache = true;
+    season1Hydrated = true;
+    void saveSeason1Cleared();
+    if (!prev) {
+        notifySeason1Listeners();
+    }
+    return true;
+}
+const skillChoiceListeners = new Set();
+let skillChoiceHydrated = false;
+let skillChoiceInitPromise = null;
+function notifySkillChoiceListeners() {
+    const current = sharedGameState.skillChoice;
+    for (const fn of skillChoiceListeners){
+        try {
+            fn(current);
+        } catch  {}
+    }
+}
+function onSkillChoiceChanged(listener) {
+    skillChoiceListeners.add(listener);
+    return ()=>{
+        skillChoiceListeners.delete(listener);
+    };
+}
+function getSkillChoice() {
+    const choice = getSkillChoiceSync();
+    sharedGameState.skillChoice = choice;
+    return choice;
+}
+function initSkillChoice() {
+    if (skillChoiceHydrated) {
+        return Promise.resolve(getSkillChoice());
+    }
+    if (!skillChoiceInitPromise) {
+        skillChoiceInitPromise = loadSkillChoice().then((choice)=>{
+            skillChoiceHydrated = true;
+            const prev = sharedGameState.skillChoice;
+            const next = getSkillChoiceSync() ?? choice;
+            sharedGameState.skillChoice = next;
+            if (next !== prev) {
+                notifySkillChoiceListeners();
+            }
+            return next;
+        }).catch(()=>{
+            skillChoiceHydrated = true;
+            return getSkillChoice();
+        });
+    }
+    return skillChoiceInitPromise;
+}
+function setSkillChoice(skill) {
+    const prev = sharedGameState.skillChoice;
+    sharedGameState.skillChoice = skill;
+    skillChoiceHydrated = true;
+    void saveSkillChoice(skill);
+    if (skill !== prev) {
+        notifySkillChoiceListeners();
+    }
+    return skill;
 }
 function syncAudioState(bgm, muted) {
     sharedGameState.muted = muted;
@@ -322,20 +578,32 @@ function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
 
+exports.getScooterName = getScooterName;
 exports.onPointsChanged = onPointsChanged;
 exports.initPersistentPoints = initPersistentPoints;
 exports.getPersistentPoints = getPersistentPoints;
 exports.addPersistentPoints = addPersistentPoints;
 exports.spendPersistentPoints = spendPersistentPoints;
 exports.onScooterUnlockedChanged = onScooterUnlockedChanged;
+exports.getScooterTier = getScooterTier;
 exports.isScooterUnlocked = isScooterUnlocked;
 exports.initScooterUnlocked = initScooterUnlocked;
+exports.unlockScooterTier = unlockScooterTier;
 exports.unlockScooter = unlockScooter;
+exports.onSeason1ClearChanged = onSeason1ClearChanged;
+exports.isSeason1Cleared = isSeason1Cleared;
+exports.initSeason1Clear = initSeason1Clear;
+exports.unlockSeason1Clear = unlockSeason1Clear;
+exports.onSkillChoiceChanged = onSkillChoiceChanged;
+exports.getSkillChoice = getSkillChoice;
+exports.initSkillChoice = initSkillChoice;
+exports.setSkillChoice = setSkillChoice;
 exports.syncAudioState = syncAudioState;
 exports.setGlobalScreen = setGlobalScreen;
 exports.updateGlobalState = updateGlobalState;
 exports.INITIAL_LIVES = INITIAL_LIVES;
 exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
+exports.SCOOTER_NAMES = SCOOTER_NAMES;
 exports.sharedGameState = sharedGameState;
 //# sourceURL=src/stateBridge.ts
     },
@@ -2347,14 +2615,14 @@ const LEVEL_PLATFORMS = [
         height: 300
     },
     {
-        x: 5600,
+        x: 5520,
         y: 505,
-        width: 340,
+        width: 420,
         height: 335
     },
     {
         x: 6040,
-        y: 365,
+        y: 395,
         width: 240,
         height: 46
     },
@@ -2365,9 +2633,9 @@ const LEVEL_PLATFORMS = [
         height: 46
     },
     {
-        x: 6910,
+        x: 6890,
         y: 495,
-        width: 470,
+        width: 490,
         height: 345
     },
     {
@@ -2389,9 +2657,9 @@ const LEVEL_PLATFORMS = [
         height: 46
     },
     {
-        x: 9170,
+        x: 9120,
         y: 465,
-        width: 450,
+        width: 500,
         height: 375
     },
     {
@@ -2401,9 +2669,9 @@ const LEVEL_PLATFORMS = [
         height: 42
     },
     {
-        x: 9875,
+        x: 9810,
         y: 430,
-        width: 105,
+        width: 150,
         height: 44
     },
     {
@@ -2643,7 +2911,7 @@ const LEVEL_PROPS = [
     },
     {
         x: 6160,
-        y: 365,
+        y: 395,
         frame: 1,
         scale: 0.18
     },
@@ -2734,7 +3002,7 @@ const LEVEL1_COINS = [
     ...makeCoinLine('l1_upper1', 1882, 408, 4, 42),
     ...makeCoinArc('l1_stones', 2785, 3085, 440, 400, 70, 5),
     ...makeCoinLine('l1_ferry1', 3810, 432, 4, 48),
-    ...makeCoinArc('l1_sky_up', 5890, 6090, 445, 315, 75, 5),
+    ...makeCoinArc('l1_sky_up', 5890, 6090, 445, 345, 65, 5),
     ...makeCoinLine('l1_sky_top', 6445, 252, 4, 48),
     ...makeCoinLine('l1_upper2', 9358, 304, 3, 44),
     ...makeCoinArc('l1_ferry2', 10140, 10360, 412, 412, 68, 5)
@@ -2748,22 +3016,22 @@ const LEVEL2_COINS = [
     ...makeCoinArc('l2_tower2', 4330, 4610, 795, 625, 68, 5),
     ...makeCoinArc('l2_tower3', 4790, 5065, 605, 435, 68, 5),
     ...makeCoinLine('l2_canopy', 5065, 442, 4, 44),
-    ...makeCoinArc('l2_chain1', 5560, 5980, 690, 635, 135, 6).slice(0, 5),
+    ...makeCoinArc('l2_chain1', 5580, 5860, 710, 650, 70, 5),
     {
         id: 'l2_chain1_6',
-        x: 5900,
-        y: 635
+        x: 5910,
+        y: 650
     },
     {
         id: 'l2_chain2_1',
         x: 6000,
-        y: 600
+        y: 630
     },
-    ...makeCoinArc('l2_chain2', 6080, 6490, 600, 472, 120, 5).slice(1, 4),
+    ...makeCoinArc('l2_chain2', 6040, 6280, 620, 555, 65, 3),
     {
         id: 'l2_chain2_5',
-        x: 6335,
-        y: 512
+        x: 6320,
+        y: 560
     }
 ];
 const LEVEL3_COINS = [
@@ -4151,7 +4419,7 @@ const LEVELS = [
         bgmTrack: 'meadow',
         displayTitle: '第四关 · 青草原野',
         missionTitle: '第四关：青草原野',
-        missionSub: '奔跑跳跃前进，寻找传说中的风之果！',
+        missionSub: '奔跑跳跃前进，寻找草地中的奖励宝箱！',
         victorySub: '成功救出奶茶妹妹，青青草地恢复和平！',
         pitFallTitle: '掉进草地峡谷啦！',
         worldWidth: WORLD_WIDTH,
@@ -4175,29 +4443,29 @@ const LEVELS = [
             atmosphere: 'none'
         },
         treasure: {
-            id: 'wind_fruit',
-            skill: 'doubleJump',
-            texture: 'wind_fruit',
-            scale: 0.40,
+            id: 'reward_chest',
+            skill: 'chest',
+            texture: 'reward_chest',
+            scale: 0.09,
             x: WIND_FRUIT_POS.x,
             y: WIND_FRUIT_POS.y,
             respawnX: WIND_FRUIT_RESPAWN.x,
             respawnY: WIND_FRUIT_RESPAWN.y,
-            worldLabel: '✦ 风之果 ✦',
-            bannerTitle: '风之果 · 二段跳',
-            bannerSub: '获得驭风之力 · 空中再按跳跃腾空！',
-            badgeText: '✦ 风之果 · 二段跳',
-            primaryColor: 0x5fffe0,
-            secondaryColor: 0x22e3c0,
-            badgeFill: 0x0b7a6b,
-            badgeBorder: 0x8afce8,
+            worldLabel: '✦ 奖励宝箱 ✦',
+            bannerTitle: '奖励宝箱',
+            bannerSub: '积分 +150 · 回复 1 心',
+            badgeText: '',
+            primaryColor: 0xffd24c,
+            secondaryColor: 0xff9f1c,
+            badgeFill: 0x8f4908,
+            badgeBorder: 0xfff099,
             flashRgb: [
-                185,
                 255,
-                245
+                240,
+                175
             ],
-            titleStroke: '#063d36',
-            subColor: '#b8fff3'
+            titleStroke: '#522604',
+            subColor: '#fff4b8'
         },
         enemyKind: 'hedgehog',
         boss: {
@@ -4233,7 +4501,7 @@ const LEVELS = [
         bgmTrack: 'swamp',
         displayTitle: '第五关 · 蘑菇沼泽',
         missionTitle: '第五关：蘑菇沼泽',
-        missionSub: '深入幽暗紫绿沼泽，寻找弹力蘑菇攀上高台！',
+        missionSub: '深入幽暗紫绿沼泽，寻找奖励宝箱并攀上蘑菇高台！',
         victorySub: '打败了毒菇巫婆，成功救出奶茶妹妹！',
         pitFallTitle: '掉进幽暗沼泽深渊啦！',
         worldWidth: 8600,
@@ -4270,29 +4538,29 @@ const LEVELS = [
             mudRimColor: 0xc982ff
         },
         treasure: {
-            id: 'bounce_mushroom',
-            skill: 'highBounce',
-            texture: 'bounce_mushroom',
-            scale: 0.165,
+            id: 'reward_chest',
+            skill: 'chest',
+            texture: 'reward_chest',
+            scale: 0.09,
             x: 3810,
             y: 948,
             respawnX: 3570,
             respawnY: 1044,
-            worldLabel: '✦ 弹力蘑菇 ✦',
-            bannerTitle: '弹力蘑菇 · 高弹跳',
-            bannerSub: '踩住敌人，借力弹上高空！',
-            badgeText: '✦ 弹力蘑菇 · 高弹跳',
-            primaryColor: 0x9dff4d,
-            secondaryColor: 0xc26bff,
-            badgeFill: 0x471d6e,
-            badgeBorder: 0xa3ff6b,
+            worldLabel: '✦ 奖励宝箱 ✦',
+            bannerTitle: '奖励宝箱',
+            bannerSub: '积分 +150 · 回复 1 心',
+            badgeText: '',
+            primaryColor: 0xffd24c,
+            secondaryColor: 0xff9f1c,
+            badgeFill: 0x8f4908,
+            badgeBorder: 0xfff099,
             flashRgb: [
-                210,
                 255,
-                195
+                240,
+                175
             ],
-            titleStroke: '#280d42',
-            subColor: '#d9ffb3'
+            titleStroke: '#522604',
+            subColor: '#fff4b8'
         },
         enemyKind: 'mushroom',
         boss: {
@@ -4305,8 +4573,8 @@ const LEVELS = [
             heroReplyLine: '别怕小美！我穿过沼泽来救你！',
             introLine: '嘻嘻！接招吧，我的毒孢子雨！',
             toastTitle: '首领战：毒菇巫婆！',
-            toastSub: '借小毒菇弹上高台躲孢子，趁她俯冲踩扁蘑菇帽！',
-            weakHint: '⚡ 借小毒菇弹起，踩她的蘑菇帽！',
+            toastSub: '跳上高台躲孢子，趁她俯冲踩扁蘑菇帽！',
+            weakHint: '⚡ 跳上高台，踩她的蘑菇帽！',
             hitToastSub: '蘑菇帽被踩扁啦！躲开孢子雨，等她再俯冲！',
             arena: {
                 triggerX: 7610,
@@ -4404,8 +4672,8 @@ const LEVELS = [
                 height: 42
             },
             {
-                x: 4080,
-                y: 500,
+                x: 4230,
+                y: 585,
                 width: 235,
                 height: 42
             },
@@ -4428,22 +4696,28 @@ const LEVELS = [
                 height: 560
             },
             {
-                x: 5870,
-                y: 690,
-                width: 190,
+                x: 5790,
+                y: 700,
+                width: 230,
                 height: 46
             },
             {
-                x: 6300,
-                y: 560,
-                width: 200,
+                x: 6180,
+                y: 610,
+                width: 240,
                 height: 46
             },
             {
-                x: 6760,
+                x: 6640,
                 y: 880,
-                width: 420,
+                width: 540,
                 height: 460
+            },
+            {
+                x: 7000,
+                y: 765,
+                width: 145,
+                height: 34
             },
             {
                 x: 7160,
@@ -4458,14 +4732,26 @@ const LEVELS = [
                 height: 600
             },
             {
+                x: 7535,
+                y: 630,
+                width: 105,
+                height: 28
+            },
+            {
+                x: 7900,
+                y: 630,
+                width: 115,
+                height: 28
+            },
+            {
                 x: 7650,
-                y: 505,
+                y: 520,
                 width: 190,
                 height: 34
             },
             {
                 x: 8060,
-                y: 505,
+                y: 520,
                 width: 190,
                 height: 34
             },
@@ -4515,7 +4801,7 @@ const LEVELS = [
                 id: 'mud_4',
                 x: 6795,
                 y: 880,
-                width: 215,
+                width: 165,
                 height: 28
             }
         ],
@@ -4576,19 +4862,19 @@ const LEVELS = [
             },
             {
                 id: 'swamp_p7',
-                x: 5965,
-                y: 690,
-                minX: 5910,
-                maxX: 6020,
+                x: 5910,
+                y: 700,
+                minX: 5830,
+                maxX: 5980,
                 speed: 65,
                 bouncy: true
             },
             {
                 id: 'swamp_p8',
-                x: 6400,
-                y: 560,
-                minX: 6345,
-                maxX: 6490,
+                x: 6300,
+                y: 610,
+                minX: 6220,
+                maxX: 6380,
                 speed: 70,
                 bouncy: true
             },
@@ -4723,13 +5009,13 @@ const LEVELS = [
             },
             {
                 x: 5940,
-                y: 690,
+                y: 700,
                 kind: 'glow_mushroom',
                 scale: 0.85
             },
             {
-                x: 6375,
-                y: 560,
+                x: 6260,
+                y: 610,
                 kind: 'glow_mushroom',
                 scale: 0.9
             },
@@ -4858,8 +5144,8 @@ const LEVELS = [
                 height: 125
             },
             {
-                x: 4180,
-                y: 540,
+                x: 4330,
+                y: 625,
                 kind: 'vine',
                 height: 100
             },
@@ -4877,25 +5163,25 @@ const LEVELS = [
             },
             {
                 x: 5920,
-                y: 734,
+                y: 744,
                 kind: 'vine',
                 height: 110
             },
             {
-                x: 6370,
-                y: 604,
+                x: 6260,
+                y: 654,
                 kind: 'vine',
                 height: 125
             },
             {
                 x: 7710,
-                y: 538,
+                y: 553,
                 kind: 'vine',
                 height: 95
             },
             {
                 x: 8160,
-                y: 538,
+                y: 553,
                 kind: 'vine',
                 height: 95
             }
@@ -4909,8 +5195,8 @@ const LEVELS = [
             },
             {
                 id: 'tea_swamp_2',
-                x: 4195,
-                y: 450
+                x: 4345,
+                y: 535
             },
             {
                 id: 'tea_swamp_3',
@@ -5311,7 +5597,7 @@ const LEVELS = [
         bgmTrack: 'desert',
         displayTitle: '第七关 · 沙漠遗迹',
         missionTitle: '第七关：沙漠遗迹',
-        missionSub: '疾驰烈日遗迹，夺取流沙靴冲刺穿越宽沟与落石！',
+        missionSub: '疾驰烈日遗迹，寻找奖励宝箱穿越流沙与落石！',
         victorySub: '击败沙蝎王！成功守护奶茶妹妹！',
         pitFallTitle: '掉进流沙深渊啦！',
         worldWidth: 11800,
@@ -5346,29 +5632,29 @@ const LEVELS = [
             skyOverlayAlpha: 0.14
         },
         treasure: {
-            id: 'dash_boots',
-            skill: 'dash',
-            texture: 'dash_boots',
-            scale: 0.185,
+            id: 'reward_chest',
+            skill: 'chest',
+            texture: 'reward_chest',
+            scale: 0.09,
             x: 4310,
             y: 445,
             respawnX: 4080,
             respawnY: 534,
-            worldLabel: '✦ 流沙靴 ✦',
-            bannerTitle: '流沙靴 · 冲刺',
-            bannerSub: '按冲刺，瞬间向前突进！',
-            badgeText: '✦ 流沙靴 · 冲刺',
-            primaryColor: 0xffcc3d,
-            secondaryColor: 0xff851b,
+            worldLabel: '✦ 奖励宝箱 ✦',
+            bannerTitle: '奖励宝箱',
+            bannerSub: '积分 +150 · 回复 1 心',
+            badgeText: '',
+            primaryColor: 0xffd24c,
+            secondaryColor: 0xff9f1c,
             badgeFill: 0x8f4908,
-            badgeBorder: 0xffe478,
+            badgeBorder: 0xfff099,
             flashRgb: [
                 255,
-                232,
-                170
+                240,
+                175
             ],
             titleStroke: '#522604',
-            subColor: '#fff0b3'
+            subColor: '#fff4b8'
         },
         enemyKind: 'scorpion',
         boss: {
@@ -5381,7 +5667,7 @@ const LEVELS = [
             heroReplyLine: '沙蝎王站住！把小美还给我！',
             introLine: '敢闯沙漠遗迹？尝尝我的钻地毒尾！',
             toastTitle: '首领战：沙蝎王！',
-            toastSub: '冲刺躲开钻地突袭，诱导尾刺扎进石柱卡住后踩头！',
+            toastSub: '灵活走位躲开钻地突袭，诱导尾刺扎进石柱卡住后踩头！',
             weakHint: '⚡ 尾巴卡进石柱了！快踩它的头！',
             hitToastSub: '漂亮！继续诱导它的尾刺扎进石柱！',
             arena: {
@@ -5444,15 +5730,15 @@ const LEVELS = [
                 height: 330
             },
             {
-                x: 4810,
+                x: 4730,
                 y: 540,
-                width: 610,
+                width: 690,
                 height: 340
             },
             {
-                x: 5720,
+                x: 5630,
                 y: 530,
-                width: 700,
+                width: 790,
                 height: 350
             },
             {
@@ -5494,19 +5780,19 @@ const LEVELS = [
             {
                 x: 6620,
                 y: 350,
-                width: 355,
+                width: 395,
                 height: 38
             },
             {
-                x: 7265,
+                x: 7225,
                 y: 350,
-                width: 390,
+                width: 470,
                 height: 38
             },
             {
-                x: 7950,
+                x: 7905,
                 y: 350,
-                width: 375,
+                width: 420,
                 height: 38
             },
             {
@@ -5516,9 +5802,9 @@ const LEVELS = [
                 height: 330
             },
             {
-                x: 9950,
+                x: 9870,
                 y: 570,
-                width: 770,
+                width: 850,
                 height: 310
             },
             {
@@ -7240,6 +7526,7 @@ class BootScene extends Phaser.Scene {
         this.load.image('wind_fruit', 'assets/sprites/wind_fruit.png');
         this.load.image('bounce_mushroom', 'assets/sprites/bounce_mushroom.png');
         this.load.image('dash_boots', 'assets/sprites/dash_boots.png');
+        this.load.image('reward_chest', 'assets/sprites/reward_chest.png');
         this.load.image('witch', 'assets/sprites/witch.png');
         this.load.image('scorpion', 'assets/sprites/scorpion.png');
         this.load.spritesheet('props', 'assets/sprites/props_4x1.png', {
@@ -7881,7 +8168,50 @@ exports.BootScene = BootScene;
 const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { LEVELS } = __require("src/levelData.ts");
-const { getPersistentPoints, INITIAL_LIVES, initPersistentPoints, initScooterUnlocked, isScooterUnlocked, onPointsChanged, onScooterUnlockedChanged, setGlobalScreen, sharedGameState, updateGlobalState } = __require("src/stateBridge.ts");
+const { getPersistentPoints, getScooterName, getScooterTier, getSkillChoice, INITIAL_LIVES, initPersistentPoints, initScooterUnlocked, initSeason1Clear, initSkillChoice, isSeason1Cleared, onPointsChanged, onScooterUnlockedChanged, onSeason1ClearChanged, onSkillChoiceChanged, setGlobalScreen, setSkillChoice, sharedGameState, updateGlobalState } = __require("src/stateBridge.ts");
+const { SkillType } = __require("src/types.ts");
+const TITLE_SKILL_OPTIONS = [
+    {
+        id: 'doubleJump',
+        label: '二段跳',
+        width: 70
+    },
+    {
+        id: 'highJump',
+        label: '高弹跳',
+        width: 70
+    },
+    {
+        id: 'dash',
+        label: '冲刺',
+        width: 58
+    },
+    {
+        id: 'glide',
+        label: '滑翔',
+        width: 58
+    },
+    {
+        id: 'fireball',
+        label: '火球',
+        width: 58
+    },
+    {
+        id: 'magnet',
+        label: '磁吸',
+        width: 58
+    },
+    {
+        id: 'starflight',
+        label: '星辰飞行',
+        width: 84
+    },
+    {
+        id: null,
+        label: '无',
+        width: 46
+    }
+];
 class TitleScene extends Phaser.Scene {
     skyTile;
     hillsTile;
@@ -7896,6 +8226,11 @@ class TitleScene extends Phaser.Scene {
     titleContainer;
     startBtnContainer;
     scooterBadgeContainer;
+    scooterBadgeBg;
+    scooterBadgeLabel;
+    skillSelectorContainer;
+    skillSelectorButtons = [];
+    skillSelectorTotalWidth = 560;
     hintText;
     muteBtnContainer;
     muteLabel;
@@ -7906,6 +8241,8 @@ class TitleScene extends Phaser.Scene {
     animTime = 0;
     unsubPoints;
     unsubScooter;
+    unsubSeason1;
+    unsubSkillChoice;
     constructor(){
         super({
             key: 'TitleScene'
@@ -7918,8 +8255,13 @@ class TitleScene extends Phaser.Scene {
     create() {
         void initPersistentPoints();
         void initScooterUnlocked();
+        void initSeason1Clear();
+        void initSkillChoice();
         setGlobalScreen('title');
         soundManager.queueBgm('title');
+        const scooterTier = getScooterTier();
+        const scooterName = getScooterName(scooterTier);
+        const skillChoice = getSkillChoice();
         updateGlobalState({
             levelIndex: 0,
             levelNumber: 1,
@@ -7929,7 +8271,10 @@ class TitleScene extends Phaser.Scene {
             lives: INITIAL_LIVES,
             points: getPersistentPoints(),
             muted: soundManager.isMuted(),
-            scooterUnlocked: isScooterUnlocked(),
+            scooterUnlocked: scooterTier >= 1,
+            scooterTier,
+            scooterName,
+            skillChoice,
             audio: {
                 bgm: soundManager.getCurrentBgm(),
                 muted: soundManager.isMuted()
@@ -8083,13 +8428,9 @@ class TitleScene extends Phaser.Scene {
             btnHit
         ]);
         this.scooterBadgeContainer = this.add.container(0, 0);
-        const scooterBadgeBg = this.add.graphics();
-        scooterBadgeBg.fillStyle(0x145746, 0.86);
-        scooterBadgeBg.fillRoundedRect(-84, -17, 168, 34, 17);
-        scooterBadgeBg.lineStyle(2.5, 0x7ff5cc, 0.96);
-        scooterBadgeBg.strokeRoundedRect(-84, -17, 168, 34, 17);
+        this.scooterBadgeBg = this.add.graphics();
         const scooterIcon = this.add.image(-58, 0, 'hero_ride').setOrigin(0.5).setScale(28 / 1216);
-        const scooterLabel = this.add.text(12, 0, '小电驴已解锁', {
+        this.scooterBadgeLabel = this.add.text(12, 0, '', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '14px',
             fontStyle: 'bold',
@@ -8098,14 +8439,76 @@ class TitleScene extends Phaser.Scene {
             strokeThickness: 3
         }).setOrigin(0.5);
         this.scooterBadgeContainer.add([
-            scooterBadgeBg,
+            this.scooterBadgeBg,
             scooterIcon,
-            scooterLabel
+            this.scooterBadgeLabel
         ]);
-        this.scooterBadgeContainer.setVisible(isScooterUnlocked());
-        this.unsubScooter = onScooterUnlockedChanged((unlocked)=>{
+        this.refreshScooterBadge(scooterTier);
+        this.unsubScooter = onScooterUnlockedChanged((_unlocked, tier)=>{
             if (this.scooterBadgeContainer && this.scooterBadgeContainer.active) {
-                this.scooterBadgeContainer.setVisible(unlocked);
+                this.refreshScooterBadge(tier);
+            }
+        });
+        this.skillSelectorContainer = this.add.container(0, 0);
+        this.skillSelectorButtons = [];
+        const btnGap = 6;
+        const totalW = TITLE_SKILL_OPTIONS.reduce((acc, opt)=>acc + opt.width, 0) + btnGap * (TITLE_SKILL_OPTIONS.length - 1);
+        this.skillSelectorTotalWidth = totalW;
+        const selectorTitle = this.add.text(0, -24, '★ 季终福利 · 开局技能自选', {
+            fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+            fontSize: '12px',
+            fontStyle: 'bold',
+            color: '#fff4b8',
+            stroke: '#4a2107',
+            strokeThickness: 4
+        }).setOrigin(0.5);
+        this.skillSelectorContainer.add(selectorTitle);
+        let cursorX = -totalW / 2;
+        for (const opt of TITLE_SKILL_OPTIONS){
+            const cx = cursorX + opt.width / 2;
+            const bg = this.add.graphics();
+            const label = this.add.text(cx, 0, opt.label, {
+                fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+                fontSize: '13px',
+                fontStyle: 'bold',
+                color: '#ffffff',
+                stroke: '#3a1c08',
+                strokeThickness: 3
+            }).setOrigin(0.5);
+            const hit = this.add.zone(cx, 0, opt.width + 4, 34).setInteractive({
+                useHandCursor: true
+            });
+            hit.on('pointerdown', ()=>{
+                soundManager.unlock();
+                soundManager.playClick();
+                setSkillChoice(opt.id);
+                this.refreshSkillSelectorButtons(opt.id);
+            });
+            this.skillSelectorContainer.add([
+                bg,
+                label,
+                hit
+            ]);
+            this.skillSelectorButtons.push({
+                id: opt.id,
+                bg,
+                label,
+                x: cx,
+                width: opt.width
+            });
+            cursorX += opt.width + btnGap;
+        }
+        this.refreshSkillSelectorButtons(skillChoice);
+        this.skillSelectorContainer.setVisible(isSeason1Cleared());
+        this.unsubSeason1 = onSeason1ClearChanged((cleared)=>{
+            if (this.skillSelectorContainer && this.skillSelectorContainer.active) {
+                this.skillSelectorContainer.setVisible(cleared);
+                this.layout();
+            }
+        });
+        this.unsubSkillChoice = onSkillChoiceChanged((choice)=>{
+            if (this.skillSelectorContainer && this.skillSelectorContainer.active) {
+                this.refreshSkillSelectorButtons(choice);
             }
         });
         const isCoarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
@@ -8159,8 +8562,40 @@ class TitleScene extends Phaser.Scene {
                 this.unsubScooter();
                 this.unsubScooter = undefined;
             }
+            if (this.unsubSeason1) {
+                this.unsubSeason1();
+                this.unsubSeason1 = undefined;
+            }
+            if (this.unsubSkillChoice) {
+                this.unsubSkillChoice();
+                this.unsubSkillChoice = undefined;
+            }
         });
         this.layout();
+    }
+    refreshScooterBadge(tier) {
+        const unlocked = tier >= 1;
+        this.scooterBadgeContainer.setVisible(unlocked);
+        if (!unlocked) return;
+        const name = getScooterName(tier) || '小电驴';
+        this.scooterBadgeLabel.setText(`${name}已解锁`);
+        const pillW = Math.max(168, Math.ceil(this.scooterBadgeLabel.width) + 64);
+        this.scooterBadgeBg.clear();
+        this.scooterBadgeBg.fillStyle(0x145746, 0.86);
+        this.scooterBadgeBg.fillRoundedRect(-pillW / 2, -17, pillW, 34, 17);
+        this.scooterBadgeBg.lineStyle(2.5, 0x7ff5cc, 0.96);
+        this.scooterBadgeBg.strokeRoundedRect(-pillW / 2, -17, pillW, 34, 17);
+    }
+    refreshSkillSelectorButtons(selected) {
+        for (const btn of this.skillSelectorButtons){
+            const isSelected = btn.id === selected;
+            btn.bg.clear();
+            btn.bg.fillStyle(isSelected ? 0xff8c1a : 0x2b1d12, isSelected ? 0.96 : 0.78);
+            btn.bg.fillRoundedRect(btn.x - btn.width / 2, -15, btn.width, 30, 15);
+            btn.bg.lineStyle(isSelected ? 2.8 : 1.8, isSelected ? 0xfff08a : 0xd9c2a3, isSelected ? 1 : 0.85);
+            btn.bg.strokeRoundedRect(btn.x - btn.width / 2, -15, btn.width, 30, 15);
+            btn.label.setColor(isSelected ? '#fffde0' : '#f2e6d8');
+        }
     }
     redrawPointsPill() {
         const pillW = Math.max(108, Math.ceil(this.pointsText.width) + 60);
@@ -8210,12 +8645,18 @@ class TitleScene extends Phaser.Scene {
         this.fruitSprite.setPosition(w * 0.5 - spread, topY).setScale(compact ? 0.16 : 0.25);
         this.mushroomSprite.setPosition(w * 0.5, topY).setScale(compact ? 0.068 : 0.105);
         this.bootsSprite.setPosition(w * 0.5 + spread, topY).setScale(compact ? 0.08 : 0.12);
+        const showSkillSelector = Boolean(this.skillSelectorContainer?.visible);
         const titleScale = Math.min(1, Math.min((w - 40) / 480, h / (compact ? 540 : 500)));
-        this.titleContainer.setPosition(w * 0.5, compact ? h * 0.43 : h * 0.37).setScale(titleScale);
+        this.titleContainer.setPosition(w * 0.5, showSkillSelector ? compact ? h * 0.35 : h * 0.32 : compact ? h * 0.43 : h * 0.37).setScale(titleScale);
         const btnScale = compact ? 0.78 : 1.0;
-        const startBtnY = compact ? h * 0.69 : h * 0.63;
+        const startBtnY = showSkillSelector ? compact ? h * 0.56 : h * 0.53 : compact ? h * 0.69 : h * 0.63;
         this.startBtnContainer.setPosition(w * 0.5, startBtnY).setScale(btnScale);
-        this.scooterBadgeContainer.setPosition(w * 0.5, startBtnY + (compact ? 40 : 52)).setScale(compact ? 0.82 : 1.0);
+        this.scooterBadgeContainer.setPosition(w * 0.5, startBtnY + (showSkillSelector ? compact ? 35 : 46 : compact ? 40 : 52)).setScale(compact ? 0.82 : 1.0);
+        if (this.skillSelectorContainer) {
+            const selectorScale = Math.min(1, (w - 28) / Math.max(1, this.skillSelectorTotalWidth));
+            const selectorOffsetY = this.scooterBadgeContainer.visible ? compact ? 76 : 102 : compact ? 52 : 68;
+            this.skillSelectorContainer.setPosition(w * 0.5, startBtnY + selectorOffsetY).setScale(selectorScale);
+        }
         this.hintText.setPosition(w * 0.5, groundY + groundHeight * 0.52).setFontSize(compact ? '13px' : '15px');
         this.pointsPillContainer.setPosition(compact ? 14 : 18, compact ? 12 : 16).setScale(compact ? 0.85 : 1);
         this.muteBtnContainer.setPosition(w - 40, 38).setScale(compact ? 0.85 : 1);
@@ -8246,7 +8687,7 @@ const Phaser = __require("phaser");
 const { soundManager } = __require("src/audio.ts");
 const { getLevelConfig, LEVELS } = __require("src/levelData.ts");
 const { vibrate } = __require("src/platform.ts");
-const { addPersistentPoints, CONTINUE_POINTS_COST, getPersistentPoints, INITIAL_LIVES, isScooterUnlocked, onPointsChanged, spendPersistentPoints, unlockScooter, updateGlobalState } = __require("src/stateBridge.ts");
+const { addPersistentPoints, CONTINUE_POINTS_COST, getPersistentPoints, getScooterName, getScooterTier, getSkillChoice, INITIAL_LIVES, isScooterUnlocked, onPointsChanged, spendPersistentPoints, unlockScooterTier, unlockSeason1Clear, updateGlobalState } = __require("src/stateBridge.ts");
 const { ArenaPillarDef, BossPhase, CoinDef, FallingRockHazardDef, GameScreen, IceBlockDef, IronCrateDef, LevelConfig, MilkTeaDef, MovingPlatformDef, MudZoneDef, PatrolEnemyDef, SkillType } = __require("src/types.ts");
 const HERO_SCALE = 0.34;
 const HERO_RIDE_SCALE = 0.085;
@@ -8287,6 +8728,11 @@ const HUD_DODGE_FADE_SPEED = 4.5;
 const GRAVITY = 1580;
 const MOVE_SPEED = 315;
 const RIDE_SPEED_MULT = 1.6;
+const RIDE_SPEED_MULT_FAST = 2.0;
+const SCOOTER_DASH_SPEED = 1200;
+const SCOOTER_DASH_DURATION = 0.20;
+const SCOOTER_JUMP_MULT = 1.25;
+const CHEST_REWARD_POINTS = 150;
 const MUD_SPEED_MULT = 0.55;
 const MUD_JUMP_MULT = 0.92;
 const JUMP_VEL = -660;
@@ -8322,6 +8768,64 @@ const DRAGON_SWOOP_WINDUP = 0.55;
 const DRAGON_DIZZY_SEC = 3.2;
 const COYOTE_TIME = 0.12;
 const JUMP_BUFFER_TIME = 0.13;
+const SKILL_STYLE_MAP = {
+    doubleJump: {
+        badgeText: '✦ 二段跳',
+        primaryColor: 0x5fffe0,
+        secondaryColor: 0x22e3c0,
+        badgeFill: 0x0b7a6b,
+        badgeBorder: 0x8afce8
+    },
+    highJump: {
+        badgeText: '✦ 高弹跳',
+        primaryColor: 0xffc83d,
+        secondaryColor: 0xff7b29,
+        badgeFill: 0x8a3b08,
+        badgeBorder: 0xffe484
+    },
+    highBounce: {
+        badgeText: '✦ 弹力蘑菇',
+        primaryColor: 0x9dff4d,
+        secondaryColor: 0xc26bff,
+        badgeFill: 0x471d6e,
+        badgeBorder: 0xa3ff6b
+    },
+    dash: {
+        badgeText: '✦ 冲刺',
+        primaryColor: 0xffcc3d,
+        secondaryColor: 0xff851b,
+        badgeFill: 0x8f4908,
+        badgeBorder: 0xffe478
+    },
+    glide: {
+        badgeText: '✦ 滑翔',
+        primaryColor: 0x80ffea,
+        secondaryColor: 0x4dd0e1,
+        badgeFill: 0x0e5e6f,
+        badgeBorder: 0xb2fff2
+    },
+    fireball: {
+        badgeText: '✦ 火球',
+        primaryColor: 0xff6b24,
+        secondaryColor: 0xff3d00,
+        badgeFill: 0x8c2308,
+        badgeBorder: 0xffbe76
+    },
+    magnet: {
+        badgeText: '✦ 磁吸',
+        primaryColor: 0xffd23f,
+        secondaryColor: 0xe63946,
+        badgeFill: 0x6b2016,
+        badgeBorder: 0xffe88a
+    },
+    starflight: {
+        badgeText: '✦ 星辰飞行',
+        primaryColor: 0xffe066,
+        secondaryColor: 0x66d9ff,
+        badgeFill: 0x243b7a,
+        badgeBorder: 0xfff3a8
+    }
+};
 class GameScene extends Phaser.Scene {
     levelIndex = 0;
     level = getLevelConfig(0);
@@ -8585,21 +9089,22 @@ class GameScene extends Phaser.Scene {
         this.hudTitleDone = false;
         this.hudHeroNear = false;
         this.hudStatusAlpha = 1;
+        const chosenSkill = getSkillChoice();
         this.hasTreasure = false;
-        this.hasDoubleJump = false;
-        this.hasHighJump = false;
-        this.hasHighBounce = false;
-        this.hasDash = false;
-        this.hasGlide = false;
-        this.hasFireball = false;
-        this.hasMagnet = false;
+        this.activeSkill = chosenSkill;
+        this.hasDoubleJump = chosenSkill === 'doubleJump';
+        this.hasHighJump = chosenSkill === 'highJump';
+        this.hasHighBounce = chosenSkill === 'highBounce';
+        this.hasDash = chosenSkill === 'dash';
+        this.hasGlide = chosenSkill === 'glide';
+        this.hasFireball = chosenSkill === 'fireball';
+        this.hasMagnet = chosenSkill === 'magnet';
         this.magnetActive = false;
         this.magnetTrailTimer = 0;
-        this.hasStarflight = false;
+        this.hasStarflight = chosenSkill === 'starflight';
         this.isFlying = false;
         this.flightVfxTimer = 0;
-        this.activeSkill = null;
-        this.jumpsRemaining = 1;
+        this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
         this.isDashing = false;
         this.dashTimer = 0;
         this.dashCooldownTimer = 0;
@@ -8629,7 +9134,7 @@ class GameScene extends Phaser.Scene {
         this.heroTrailTimer = 0;
         this.skillAfterimageTimer = 0;
         this.skillAfterimageStep = 0;
-        this.skillAfterimageTint = this.level.treasure.primaryColor;
+        this.skillAfterimageTint = chosenSkill ? SKILL_STYLE_MAP[chosenSkill].primaryColor : this.level.treasure.primaryColor;
         this.respawnPoint = {
             x: this.level.heroStart.x,
             y: this.level.heroStart.y
@@ -8839,6 +9344,9 @@ class GameScene extends Phaser.Scene {
         this.hudCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
         this.hudCam.setScroll(0, 0);
         this.buildHudAndControls();
+        if (this.activeSkill) {
+            this.syncActiveSkillVisuals(false);
+        }
         this.cameras.main.ignore(this.hudContainer);
         this.children.list.forEach((child)=>{
             if (child !== this.hudContainer) {
@@ -9889,7 +10397,7 @@ class GameScene extends Phaser.Scene {
             this.touchJumpHeld = down;
             if (down) soundManager.unlock();
         }, 'jump');
-        const skillKind = this.level.treasure.skill;
+        const skillKind = this.activeSkill ?? this.level.treasure.skill;
         const skillBtnLabel = skillKind === 'fireball' ? '射' : skillKind === 'magnet' ? '吸' : '冲';
         const skillFillColor = skillKind === 'fireball' ? 0xff6b24 : skillKind === 'magnet' ? 0xd9483b : 0xffa62b;
         const skillShadowColor = skillKind === 'fireball' ? 0x9e2a08 : skillKind === 'magnet' ? 0x7a1c14 : 0xb55a07;
@@ -10794,10 +11302,94 @@ class GameScene extends Phaser.Scene {
         this.startLetterbox('mission');
         this.syncStateSnapshot();
     }
+    getRideSpeedMult() {
+        return getScooterTier() >= 2 ? RIDE_SPEED_MULT_FAST : RIDE_SPEED_MULT;
+    }
+    getActiveSkillColors() {
+        const tr = this.level.treasure;
+        if (this.activeSkill) {
+            if (tr.skill === this.activeSkill) {
+                return {
+                    badgeText: tr.badgeText,
+                    primaryColor: tr.primaryColor,
+                    secondaryColor: tr.secondaryColor,
+                    badgeFill: tr.badgeFill,
+                    badgeBorder: tr.badgeBorder
+                };
+            }
+            return SKILL_STYLE_MAP[this.activeSkill];
+        }
+        return {
+            badgeText: tr.badgeText,
+            primaryColor: tr.primaryColor,
+            secondaryColor: tr.secondaryColor,
+            badgeFill: tr.badgeFill,
+            badgeBorder: tr.badgeBorder
+        };
+    }
+    syncActiveSkillVisuals(fromTreasure) {
+        if (!this.activeSkill) {
+            this.skillBadgeContainer?.setVisible(false);
+            this.heroAuraHalo?.setVisible(false);
+            this.heroOutlineGlow?.setVisible(false);
+            this.touchJumpRing?.setVisible(false);
+            return;
+        }
+        const style = fromTreasure && this.level.treasure.skill === this.activeSkill ? {
+            badgeText: this.level.treasure.badgeText,
+            primaryColor: this.level.treasure.primaryColor,
+            secondaryColor: this.level.treasure.secondaryColor,
+            badgeFill: this.level.treasure.badgeFill,
+            badgeBorder: this.level.treasure.badgeBorder
+        } : SKILL_STYLE_MAP[this.activeSkill];
+        this.skillAfterimageTint = style.primaryColor;
+        if (this.skillBadgeText && this.skillBadgeBg && this.skillBadgeContainer) {
+            this.skillBadgeText.setText(style.badgeText);
+            const badgeW = Math.max(120, Math.ceil(this.skillBadgeText.width) + 28);
+            this.skillBadgeText.setX(badgeW / 2);
+            this.skillBadgeBg.clear();
+            this.skillBadgeBg.fillStyle(style.badgeFill, 0.92);
+            this.skillBadgeBg.fillRoundedRect(0, 0, badgeW, 34, 17);
+            this.skillBadgeBg.lineStyle(2.5, style.badgeBorder, 1);
+            this.skillBadgeBg.strokeRoundedRect(0, 0, badgeW, 34, 17);
+            this.skillBadgeContainer.setVisible(true);
+        }
+        if (this.heroAuraHalo) {
+            this.heroAuraHalo.setFillStyle(style.primaryColor, 0.20);
+            this.heroAuraHalo.setStrokeStyle(2.5, style.secondaryColor, 0.62);
+            this.heroAuraHalo.setVisible(true);
+        }
+        if (this.heroOutlineGlow) {
+            this.heroOutlineGlow.setVisible(true);
+        }
+        if (this.touchJumpRing) {
+            this.touchJumpRing.setVisible(this.hasDoubleJump || this.hasHighJump || this.hasGlide || this.hasStarflight);
+        }
+        if (this.touchDashBtn && (this.screenState === 'playing' || this.screenState === 'boss')) {
+            this.touchDashBtn.setVisible(this.shouldShowSkillButton());
+            this.updateTouchDashVisual();
+        }
+    }
+    canUseScooterDash() {
+        return this.isRiding && getScooterTier() >= 2 && !this.hasDash && !this.hasFireball && !this.hasMagnet;
+    }
+    shouldShowSkillButton() {
+        if (this.activeSkill === 'dash' || this.activeSkill === 'starflight' || this.activeSkill === 'fireball' || this.activeSkill === 'magnet') {
+            return true;
+        }
+        if (this.level.treasure.skill === 'dash' || this.level.treasure.skill === 'starflight' || this.level.treasure.skill === 'fireball' || this.level.treasure.skill === 'magnet') {
+            return true;
+        }
+        return this.isRiding && getScooterTier() >= 2;
+    }
     getSkillButtonLabel() {
-        const skill = this.activeSkill ?? this.level.treasure.skill;
-        if (skill === 'fireball') return '射';
-        if (skill === 'magnet') return '吸';
+        if (this.activeSkill === 'fireball') return '射';
+        if (this.activeSkill === 'magnet') return '吸';
+        if (this.activeSkill === 'dash' || this.activeSkill === 'starflight') return '冲';
+        if (this.isRiding && getScooterTier() >= 2) return '冲';
+        const levelSkill = this.level.treasure.skill;
+        if (levelSkill === 'fireball') return '射';
+        if (levelSkill === 'magnet') return '吸';
         return '冲';
     }
     setTouchControlsVisible(visible) {
@@ -10809,7 +11401,7 @@ class GameScene extends Phaser.Scene {
         if (showRide) {
             this.updateTouchRideVisual();
         }
-        const showSkill = visible && (this.level.treasure.skill === 'dash' || this.level.treasure.skill === 'starflight' || this.level.treasure.skill === 'fireball' || this.level.treasure.skill === 'magnet');
+        const showSkill = visible && this.shouldShowSkillButton();
         this.touchDashBtn.setVisible(showSkill);
         if (showSkill) {
             this.updateTouchDashVisual();
@@ -10821,7 +11413,7 @@ class GameScene extends Phaser.Scene {
             this.touchDashLabel.setText(this.getSkillButtonLabel());
         }
         if (!this.touchDashBtn.visible) return;
-        const isFireball = this.activeSkill === 'fireball' || !this.activeSkill && this.level.treasure.skill === 'fireball';
+        const isFireball = this.activeSkill === 'fireball' || !this.activeSkill && !this.canUseScooterDash() && this.level.treasure.skill === 'fireball';
         if (isFireball) {
             if (!this.hasFireball) {
                 this.touchDashBtn.setAlpha(0.38);
@@ -10833,7 +11425,7 @@ class GameScene extends Phaser.Scene {
             this.touchDashRing.setVisible(ready);
             return;
         }
-        const isMagnet = this.activeSkill === 'magnet' || !this.activeSkill && this.level.treasure.skill === 'magnet';
+        const isMagnet = this.activeSkill === 'magnet' || !this.activeSkill && !this.canUseScooterDash() && this.level.treasure.skill === 'magnet';
         if (isMagnet) {
             if (!this.hasMagnet) {
                 this.touchDashBtn.setAlpha(0.38);
@@ -10844,7 +11436,7 @@ class GameScene extends Phaser.Scene {
             this.touchDashRing.setVisible(true);
             return;
         }
-        const isStarflight = this.activeSkill === 'starflight' || !this.activeSkill && this.level.treasure.skill === 'starflight';
+        const isStarflight = this.activeSkill === 'starflight' || !this.activeSkill && !this.canUseScooterDash() && this.level.treasure.skill === 'starflight';
         if (isStarflight) {
             if (!this.hasStarflight) {
                 this.touchDashBtn.setAlpha(0.38);
@@ -10856,7 +11448,7 @@ class GameScene extends Phaser.Scene {
             this.touchDashRing.setVisible(ready);
             return;
         }
-        if (!this.hasDash) {
+        if (!this.hasDash && !this.canUseScooterDash()) {
             this.touchDashBtn.setAlpha(0.38);
             this.touchDashRing.setVisible(false);
             return;
@@ -11048,6 +11640,11 @@ class GameScene extends Phaser.Scene {
                 fill: '#ffe84d',
                 stroke: '#6e1f00',
                 size: '26px'
+            },
+            chest: {
+                fill: '#fff066',
+                stroke: '#6e3200',
+                size: '24px'
             }
         };
         const style = colorMap[kind];
@@ -11436,10 +12033,11 @@ class GameScene extends Phaser.Scene {
                 soundManager.playSpringBounce();
                 vibrate(22);
                 this.spawnHighBounceEffect(enemy.sprite.x, enemy.sprite.y - 36);
-                this.skillAfterimageTint = this.level.treasure.primaryColor;
+                const hbColor = this.getActiveSkillColors().primaryColor;
+                this.skillAfterimageTint = hbColor;
                 this.skillAfterimageTimer = 0.30;
                 this.skillAfterimageStep = 0.045;
-                this.spawnHeroAfterimage(this.level.treasure.primaryColor);
+                this.spawnHeroAfterimage(hbColor);
                 const bounceBaseScale = this.getHeroBaseScale();
                 this.tweens.killTweensOf(this.hero);
                 this.hero.setScale(bounceBaseScale * 1.28, bounceBaseScale * 0.72);
@@ -11626,6 +12224,10 @@ class GameScene extends Phaser.Scene {
         this.hero.setScale(this.getHeroBaseScale());
         this.syncHeroHitbox();
         this.updateTouchRideVisual();
+        if (this.touchDashBtn && (this.screenState === 'playing' || this.screenState === 'boss')) {
+            this.touchDashBtn.setVisible(this.shouldShowSkillButton());
+            this.updateTouchDashVisual();
+        }
         if (withFeedback) {
             const baseScale = this.getHeroBaseScale();
             soundManager.playClick();
@@ -11668,7 +12270,7 @@ class GameScene extends Phaser.Scene {
         this.dashTimer = 0;
         const body = this.hero.body;
         body.setAllowGravity(true);
-        const maxSpeed = MOVE_SPEED * (this.isRiding ? RIDE_SPEED_MULT : 1);
+        const maxSpeed = MOVE_SPEED * (this.isRiding ? this.getRideSpeedMult() : 1);
         body.setVelocityX(Phaser.Math.Clamp(body.velocity.x, -maxSpeed, maxSpeed));
     }
     endGlideIfActive() {
@@ -11720,7 +12322,7 @@ class GameScene extends Phaser.Scene {
         soundManager.playDash();
         vibrate(18);
         this.spawnDashLaunchEffect(this.hero.x, this.hero.y - 34, this.dashDir);
-        this.spawnHeroAfterimage(this.level.treasure.primaryColor);
+        this.spawnHeroAfterimage(this.getActiveSkillColors().primaryColor);
         const dashBaseScale = this.getHeroBaseScale();
         this.tweens.killTweensOf(this.hero);
         this.hero.setScale(dashBaseScale);
@@ -11729,6 +12331,44 @@ class GameScene extends Phaser.Scene {
             scaleX: dashBaseScale * 1.24,
             scaleY: dashBaseScale * 0.84,
             duration: 95,
+            yoyo: true,
+            onComplete: ()=>{
+                if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
+            }
+        });
+        this.updateTouchDashVisual();
+        this.syncStateSnapshot();
+        return true;
+    }
+    triggerScooterDash(dirOverride) {
+        if (!this.isRiding || getScooterTier() < 2 || this.isDashing || this.dashCooldownTimer > 0 || this.hurtLockTimer > 0) {
+            return false;
+        }
+        const body = this.hero.body;
+        this.endGlideIfActive();
+        this.endFlightIfActive();
+        this.ridingPlatform = null;
+        this.isDashing = true;
+        this.activeDashSpeed = SCOOTER_DASH_SPEED;
+        this.dashTimer = SCOOTER_DASH_DURATION;
+        this.dashCooldownTimer = DASH_COOLDOWN;
+        this.dashDir = dirOverride && dirOverride !== 0 ? Math.sign(dirOverride) : this.hero.flipX ? -1 : 1;
+        this.hero.setFlipX(this.dashDir < 0);
+        this.dashAfterimageStep = 0;
+        body.setAllowGravity(false);
+        body.setVelocity(this.dashDir * this.activeDashSpeed, 0);
+        soundManager.playDash();
+        vibrate(16);
+        this.spawnDashLaunchEffect(this.hero.x, this.hero.y - 34, this.dashDir);
+        this.spawnHeroAfterimage(0x7ff5cc);
+        const dashBaseScale = this.getHeroBaseScale();
+        this.tweens.killTweensOf(this.hero);
+        this.hero.setScale(dashBaseScale);
+        this.tweens.add({
+            targets: this.hero,
+            scaleX: dashBaseScale * 1.22,
+            scaleY: dashBaseScale * 0.86,
+            duration: 90,
             yoyo: true,
             onComplete: ()=>{
                 if (this.hero?.active) this.hero.setScale(this.getHeroBaseScale());
@@ -11962,10 +12602,16 @@ class GameScene extends Phaser.Scene {
             this.triggerDash(moveX);
         }
         if (starDashJustPressed && this.hasStarflight) {
-            this.triggerDash(moveX);
+            const airDashed = this.triggerDash(moveX);
+            if (!airDashed && this.isRiding && getScooterTier() >= 2) {
+                this.triggerScooterDash(moveX);
+            }
         }
         if (fireballJustPressed && this.hasFireball) {
             this.triggerFireball();
+        }
+        if (fireballJustPressed && this.isRiding && getScooterTier() >= 2 && !this.hasDash && !this.hasFireball && !this.hasMagnet && !this.hasStarflight) {
+            this.triggerScooterDash(moveX);
         }
         this.magnetActive = this.hasMagnet && this.activeSkill === 'magnet' && skillHeld && this.hurtLockTimer <= 0 && (this.screenState === 'playing' || this.screenState === 'boss');
         if (this.magnetActive) {
@@ -11988,7 +12634,7 @@ class GameScene extends Phaser.Scene {
             this.dashAfterimageStep -= dt;
             if (this.dashAfterimageStep <= 0) {
                 this.dashAfterimageStep = 0.036;
-                this.spawnHeroAfterimage(this.level.treasure.primaryColor);
+                this.spawnHeroAfterimage(this.getActiveSkillColors().primaryColor);
                 this.spawnDustBurst(this.hero.x - this.dashDir * 16, this.hero.y - 16, 2, 0xffd24c);
             }
             if (this.dashTimer <= 0 || this.dashDir < 0 && body.blocked.left || this.dashDir > 0 && body.blocked.right) {
@@ -12059,7 +12705,9 @@ class GameScene extends Phaser.Scene {
             } else if (!this.hasStarflight) {
                 this.endFlightIfActive();
             }
-            const canGlide = this.hasGlide && !this.isRiding && !onGround && !willCoyoteJump && this.hurtLockTimer <= 0 && body.velocity.y > 0 && glideInputHeld;
+            const scooterGlideHeld = this.isRiding && getScooterTier() >= 4 && jumpPressed;
+            const skillGlideHeld = this.hasGlide && !this.isRiding && glideInputHeld;
+            const canGlide = (skillGlideHeld || scooterGlideHeld) && !onGround && !willCoyoteJump && this.hurtLockTimer <= 0 && body.velocity.y > 0;
             if (canGlide) {
                 const wasGliding = this.isGliding;
                 this.isGliding = true;
@@ -12079,8 +12727,8 @@ class GameScene extends Phaser.Scene {
                 this.endGlideIfActive();
             }
             if (this.hurtLockTimer <= 0) {
-                const rideMult = this.isRiding ? RIDE_SPEED_MULT : 1;
-                const glideMult = this.isGliding ? GLIDE_SPEED_MULT : 1;
+                const rideMult = this.isRiding ? this.getRideSpeedMult() : 1;
+                const glideMult = this.isGliding && !this.isRiding ? GLIDE_SPEED_MULT : 1;
                 const speedMult = (this.inMud ? MUD_SPEED_MULT : 1) * rideMult * glideMult;
                 const targetVx = moveX * MOVE_SPEED * speedMult;
                 const baseAccel = onGround ? this.inMud ? 1550 : 2600 : this.isGliding ? 2100 : 1850;
@@ -12108,7 +12756,9 @@ class GameScene extends Phaser.Scene {
                     this.endGlideIfActive();
                     this.ridingPlatform = null;
                     const baseJumpVel = this.hasHighJump ? HIGH_JUMP_VEL : JUMP_VEL;
-                    body.setVelocityY(this.inMud ? baseJumpVel * MUD_JUMP_MULT : baseJumpVel);
+                    const scooterJumpMult = this.isRiding && getScooterTier() >= 3 ? SCOOTER_JUMP_MULT : 1;
+                    const finalJumpVel = baseJumpVel * scooterJumpMult;
+                    body.setVelocityY(this.inMud ? finalJumpVel * MUD_JUMP_MULT : finalJumpVel);
                     this.coyoteTimer = 0;
                     this.jumpBufferTimer = 0;
                     this.jumpsRemaining = this.hasDoubleJump ? 1 : 0;
@@ -12119,10 +12769,11 @@ class GameScene extends Phaser.Scene {
                         soundManager.playBoing();
                         vibrate(14);
                         this.spawnSpringJumpEffect(this.hero.x, this.hero.y);
-                        this.skillAfterimageTint = this.level.treasure.primaryColor;
+                        const hjColor = this.getActiveSkillColors().primaryColor;
+                        this.skillAfterimageTint = hjColor;
                         this.skillAfterimageTimer = 0.22;
                         this.skillAfterimageStep = 0.048;
-                        this.spawnHeroAfterimage(this.level.treasure.primaryColor);
+                        this.spawnHeroAfterimage(hjColor);
                         this.tweens.add({
                             targets: this.hero,
                             scaleX: jumpBaseScale * 0.80,
@@ -12254,18 +12905,22 @@ class GameScene extends Phaser.Scene {
         if (this.hasTreasure) return;
         const tr = this.level.treasure;
         this.hasTreasure = true;
-        this.activeSkill = tr.skill;
-        this.hasDoubleJump = tr.skill === 'doubleJump';
-        this.hasHighJump = tr.skill === 'highJump';
-        this.hasHighBounce = tr.skill === 'highBounce';
-        this.hasDash = tr.skill === 'dash';
-        this.hasGlide = tr.skill === 'glide';
-        this.hasFireball = tr.skill === 'fireball';
-        this.hasMagnet = tr.skill === 'magnet';
-        this.hasStarflight = tr.skill === 'starflight';
-        this.magnetActive = false;
-        this.isFlying = false;
-        this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
+        const isChest = tr.skill === 'chest';
+        if (!isChest) {
+            this.activeSkill = tr.skill;
+            this.hasDoubleJump = tr.skill === 'doubleJump';
+            this.hasHighJump = tr.skill === 'highJump';
+            this.hasHighBounce = tr.skill === 'highBounce';
+            this.hasDash = tr.skill === 'dash';
+            this.hasGlide = tr.skill === 'glide';
+            this.hasFireball = tr.skill === 'fireball';
+            this.hasMagnet = tr.skill === 'magnet';
+            this.hasStarflight = tr.skill === 'starflight';
+            this.magnetActive = false;
+            this.isFlying = false;
+            this.isGliding = false;
+            this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
+        }
         const fx = this.treasureSprite?.x ?? this.hero.x;
         const fy = this.treasureSprite?.y ?? this.hero.y - 42;
         if (this.treasureSprite) {
@@ -12312,32 +12967,33 @@ class GameScene extends Phaser.Scene {
                 this.hero.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
             }
         });
-        this.heroAuraHalo.setVisible(true);
-        this.heroOutlineGlow.setVisible(true);
-        this.updateHeroTransformAura(0);
         soundManager.playWindFruit();
         vibrate(30);
-        this.skillBadgeContainer.setVisible(true);
-        if (!this.hudTitleDone && this.levelTitleContainer) {
-            this.hudTitleDone = true;
-            this.levelTitleContainer.setAlpha(0).setVisible(false);
-        }
-        if (this.hasDoubleJump || this.hasHighJump || this.hasGlide || this.hasStarflight) {
-            this.touchJumpRing.setVisible(true);
-        }
-        if (this.hasDash || this.hasFireball || this.hasMagnet || this.hasStarflight) {
-            this.updateTouchDashVisual();
+        if (isChest) {
+            this.awardPoints(CHEST_REWARD_POINTS, 'chest');
+            if (this.heroHp < this.heroMaxHp) {
+                this.heroHp = Math.min(this.heroMaxHp, this.heroHp + 1);
+                this.updateHpHud();
+                this.spawnHeartBurst(fx, fy);
+            }
+        } else {
+            this.syncActiveSkillVisuals(true);
+            this.updateHeroTransformAura(0);
+            if (!this.hudTitleDone && this.levelTitleContainer) {
+                this.hudTitleDone = true;
+                this.levelTitleContainer.setAlpha(0).setVisible(false);
+            }
         }
         this.startLetterbox('treasure');
         this.syncStateSnapshot();
     }
     updateHeroTransformAura(dt) {
-        if (!this.hasTreasure) {
+        if (!this.activeSkill) {
             this.heroAuraHalo.setVisible(false);
             this.heroOutlineGlow.setVisible(false);
             return;
         }
-        const tr = this.level.treasure;
+        const tr = this.getActiveSkillColors();
         const t = this.time.now;
         const pulse = Math.sin(t * 0.008) * 0.035;
         const ready = this.activeSkill === 'doubleJump' ? this.jumpsRemaining > 0 : this.activeSkill === 'dash' ? this.dashCooldownTimer <= 0 : this.activeSkill === 'fireball' ? this.fireballCooldownTimer <= 0 : true;
@@ -14626,8 +15282,16 @@ class GameScene extends Phaser.Scene {
         this.touchJumpHeld = false;
         this.touchDashHeld = false;
         if (this.level.number === 2) {
-            unlockScooter();
+            unlockScooterTier(1);
+        } else if (this.level.number === 5) {
+            unlockScooterTier(2);
+        } else if (this.level.number === 8) {
+            unlockScooterTier(3);
+        } else if (this.level.number === 10) {
+            unlockScooterTier(4);
+            unlockSeason1Clear();
         }
+        this.syncStateSnapshot();
         const heroBody = this.hero.body;
         heroBody.setVelocityX(0);
         soundManager.setBgmTempo(1.0);
@@ -14842,6 +15506,10 @@ class GameScene extends Phaser.Scene {
         this.hero.setFlipX(false);
         this.syncHeroHitbox();
         this.updateTouchRideVisual();
+        if (this.touchDashBtn && (this.screenState === 'playing' || this.screenState === 'boss')) {
+            this.touchDashBtn.setVisible(this.shouldShowSkillButton());
+            this.updateTouchDashVisual();
+        }
         const spawnX = this.respawnPoint.x;
         const spawnY = this.respawnPoint.y - 6;
         const body = this.hero.body;
@@ -15394,6 +16062,7 @@ class GameScene extends Phaser.Scene {
         const body = this.hero?.body;
         const muted = soundManager.isMuted();
         const bgm = soundManager.getCurrentBgm();
+        const scooterTier = getScooterTier();
         updateGlobalState({
             screen: this.screenState,
             levelIndex: this.level.index,
@@ -15406,7 +16075,10 @@ class GameScene extends Phaser.Scene {
             lives: this.playerLives,
             elapsedSeconds: Math.round(this.elapsedSeconds * 10) / 10,
             muted,
-            scooterUnlocked: isScooterUnlocked(),
+            scooterUnlocked: scooterTier >= 1,
+            scooterTier,
+            scooterName: getScooterName(scooterTier),
+            skillChoice: getSkillChoice(),
             audio: {
                 bgm,
                 muted
@@ -15463,7 +16135,7 @@ const { LEVELS } = __require("src/levelData.ts");
 const { BootScene } = __require("src/scenes/BootScene.ts");
 const { GameScene } = __require("src/scenes/GameScene.ts");
 const { TitleScene } = __require("src/scenes/TitleScene.ts");
-const { addPersistentPoints, INITIAL_LIVES, initPersistentPoints, initScooterUnlocked, sharedGameState } = __require("src/stateBridge.ts");
+const { addPersistentPoints, INITIAL_LIVES, initPersistentPoints, initScooterUnlocked, initSeason1Clear, initSkillChoice, sharedGameState } = __require("src/stateBridge.ts");
 function enableTileSpriteHardwareRepeat(game) {
     const nodes = game.renderer?.renderNodes;
     const submitter = nodes?.getNode?.('SubmitterTileSprite');
@@ -15488,6 +16160,8 @@ function enableTileSpriteHardwareRepeat(game) {
 }
 void initPersistentPoints();
 void initScooterUnlocked();
+void initSeason1Clear();
+void initSkillChoice();
 const config = {
     type: Phaser.AUTO,
     parent: 'game-container',
@@ -15610,7 +16284,6 @@ window.game = {
         return safe;
     }
 };
-
 
 //# sourceURL=src/main.ts
     },

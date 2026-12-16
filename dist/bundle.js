@@ -121,6 +121,7 @@ exports.loadScooterUnlocked = loadScooterUnlocked;
 exports.vibrate = vibrate;
 exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
 exports.SCOOTER_UNLOCKED_KEY = SCOOTER_UNLOCKED_KEY;
+
 //# sourceURL=src/platform.ts
     },
     "src/stateBridge.ts": function(exports, module, __require) {
@@ -132,7 +133,7 @@ const sharedGameState = {
     screen: 'title',
     levelIndex: 0,
     levelNumber: 1,
-    totalLevels: 8,
+    totalLevels: 9,
     levelName: '上海·外滩晨跑',
     score: 0,
     points: 0,
@@ -158,6 +159,8 @@ const sharedGameState = {
         hasDash: false,
         hasGlide: false,
         hasFireball: false,
+        hasMagnet: false,
+        magnetActive: false,
         hasTreasure: false,
         activeSkill: null,
         isDashing: false,
@@ -332,6 +335,7 @@ exports.updateGlobalState = updateGlobalState;
 exports.INITIAL_LIVES = INITIAL_LIVES;
 exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
 exports.sharedGameState = sharedGameState;
+
 //# sourceURL=src/stateBridge.ts
     },
     "src/audio.ts": function(exports, module, __require) {
@@ -1400,6 +1404,124 @@ const BGM_TRACKS = {
             2,
             0
         ]
+    },
+    wall: {
+        name: 'wall',
+        bpm: 112,
+        leadType: 'sawtooth',
+        leadGain: 0.30,
+        leadDecay: 0.30,
+        leadFilterHz: 1700,
+        bassType: 'triangle',
+        bassGain: 0.52,
+        bassDecay: 0.30,
+        kickFreqStart: 110,
+        kickFreqEnd: 40,
+        kickGain: 0.40,
+        hatGain: 0.07,
+        hatFilterHz: 2800,
+        melody: [
+            67,
+            0,
+            72,
+            0,
+            74,
+            76,
+            0,
+            79,
+            76,
+            0,
+            74,
+            72,
+            74,
+            0,
+            69,
+            0,
+            67,
+            0,
+            72,
+            74,
+            76,
+            0,
+            79,
+            81,
+            79,
+            76,
+            74,
+            0,
+            72,
+            0,
+            0,
+            0
+        ],
+        bass: [
+            36,
+            0,
+            0,
+            36,
+            43,
+            0,
+            36,
+            0,
+            38,
+            0,
+            0,
+            38,
+            45,
+            0,
+            38,
+            0,
+            36,
+            0,
+            0,
+            36,
+            43,
+            0,
+            40,
+            0,
+            43,
+            0,
+            41,
+            0,
+            36,
+            0,
+            0,
+            0
+        ],
+        drums: [
+            1,
+            0,
+            2,
+            1,
+            1,
+            0,
+            2,
+            0,
+            1,
+            0,
+            2,
+            1,
+            1,
+            0,
+            2,
+            2,
+            1,
+            0,
+            2,
+            1,
+            1,
+            0,
+            2,
+            0,
+            1,
+            2,
+            1,
+            0,
+            3,
+            0,
+            2,
+            0
+        ]
     }
 };
 function midiToHz(midi) {
@@ -1855,6 +1977,16 @@ class SoundManager {
         this.playTone(540, 210, 0.14, 'triangle', 0.16, 0);
         this.playTone(760, 420, 0.10, 'sine', 0.11, 0.02);
     }
+    playMagnetPull() {
+        this.unlock();
+        this.playTone(240, 360, 0.12, 'sine', 0.10, 0);
+        this.playTone(120, 180, 0.12, 'triangle', 0.08, 0.02);
+    }
+    playCrateThud() {
+        this.unlock();
+        this.playTone(120, 60, 0.12, 'square', 0.12, 0);
+        this.playNoise(0.08, 0.10, 0, 900);
+    }
     playIceMelt() {
         this.unlock();
         this.playTone(1046.5, 680, 0.11, 'sine', 0.15, 0);
@@ -1953,6 +2085,7 @@ class SoundManager {
 const soundManager = new SoundManager();
 
 exports.soundManager = soundManager;
+
 //# sourceURL=src/audio.ts
     },
     "src/levelData.ts": function(exports, module, __require) {
@@ -2587,6 +2720,19 @@ const LEVEL_HARBIN_COINS = [
     ...makeCoinLine('hb_mid_after', 7850, 524, 3, 44),
     ...makeCoinArc('hb_gap8', 8155, 8400, 515, 540, 68, 5),
     ...makeCoinArc('hb_gap9', 8665, 8900, 540, 500, 68, 4)
+];
+const LEVEL_XIAN_COINS = [
+    ...makeCoinLine('xa_open', 460, 654, 4, 44),
+    ...makeCoinLine('xa_parapet1', 700, 554, 3, 44),
+    ...makeCoinArc('xa_gap1', 1290, 1500, 640, 620, 66, 5),
+    ...makeCoinLine('xa_parapet2', 1740, 534, 3, 44),
+    ...makeCoinArc('xa_ascent', 3410, 3640, 610, 550, 60, 5),
+    ...makeCoinLine('xa_low_bonus', 4040, 674, 4, 44),
+    ...makeCoinLine('xa_mag_plaza', 5520, 365, 4, 44),
+    ...makeCoinLine('xa_mag_wall', 7120, 380, 4, 44),
+    ...makeCoinLine('xa_mag_upper', 7860, 370, 4, 44),
+    ...makeCoinArc('xa_mag_chasm', 9140, 9330, 455, 415, 55, 4),
+    ...makeCoinLine('xa_mag_end', 9620, 385, 4, 44)
 ];
 const LEVELS = [
     {
@@ -6073,6 +6219,393 @@ const LEVELS = [
             }
         ],
         coins: LEVEL_HARBIN_COINS
+    },
+    {
+        index: 8,
+        number: 9,
+        name: '西安·城墙根',
+        bgmTrack: 'wall',
+        displayTitle: '第九关 · 西安·城墙根',
+        missionTitle: '第九关：西安·城墙根',
+        missionSub: '登上西安古城墙寻得引力磁石，拉动铁箱跨越重重城垣！',
+        victorySub: '击败陶俑将军，西安古城墙灯火通明！',
+        pitFallTitle: '掉进古城墙壕沟啦！',
+        worldWidth: 12000,
+        worldHeight: 1000,
+        deathY: 980,
+        heroStart: {
+            x: 180,
+            y: 700
+        },
+        girlfriendCutsceneStart: {
+            x: 355,
+            y: 700
+        },
+        preBossRespawn: {
+            x: 10740,
+            y: 684
+        },
+        theme: {
+            bgHex: '#c9884c',
+            skyTint: 0xffd2a1,
+            hillsTexture: 'xa_skyline',
+            hillsTint: 0xffe8cc,
+            groundTexture: 'xa_brick_tile',
+            groundTint: 0xffffff,
+            propTint: 0xffffff,
+            earthFill: 0x5c4636,
+            earthEdge: 0xd9a86c,
+            movingAccent: 0xe8a848,
+            gateFill: 0x6b3a22,
+            gateBand: 0xd9a441,
+            gateBorder: 0x2e180c,
+            atmosphere: 'dust',
+            skyOverlayColor: 0xd98038,
+            skyOverlayAlpha: 0.14
+        },
+        treasure: {
+            id: 'magnet_stone',
+            skill: 'magnet',
+            texture: 'magnet_stone',
+            scale: 0.092,
+            x: 5400,
+            y: 420,
+            respawnX: 5120,
+            respawnY: 484,
+            worldLabel: '✦ 引力磁石 ✦',
+            bannerTitle: '引力磁石 · 万磁引力',
+            bannerSub: '自动吸附附近金币 · 按住 J / 吸键 水平拉动铁箱！',
+            badgeText: '✦ 引力磁石 · 万磁引力',
+            primaryColor: 0xffc83d,
+            secondaryColor: 0xd9483b,
+            badgeFill: 0x6b2812,
+            badgeBorder: 0xffe066,
+            flashRgb: [
+                255,
+                224,
+                150
+            ],
+            titleStroke: '#4a1b08',
+            subColor: '#fff2c2'
+        },
+        enemyKind: 'terra_soldier',
+        boss: {
+            kind: 'terra_general',
+            name: '陶俑将军',
+            texture: 'terra_general',
+            scale: 0.118,
+            hp: 3,
+            cutsceneLine: '好俊的茶娘，随本将回城楼守城去！',
+            heroReplyLine: '陶俑将军休走！放开小美！',
+            introLine: '城墙之下，岂容你撒野！看枪！',
+            toastTitle: '首领战：陶俑将军！',
+            toastSub: '躲开弧线长矛，诱他全速冲锋撞墙眩晕后踩头！',
+            weakHint: '⚡ 陶甲震裂眩晕啦！快踩他的头！',
+            hitToastSub: '好样的！继续躲避长矛，诱他撞墙眩晕！',
+            arena: {
+                triggerX: 11000,
+                leftWallX: 10900,
+                rightWallX: 11900,
+                floorY: 700,
+                bossSpawnX: 11600,
+                girlfriendBalconyX: 11790,
+                girlfriendBalconyY: 450
+            }
+        },
+        platforms: [
+            {
+                x: 0,
+                y: 700,
+                width: 1320,
+                height: 320
+            },
+            {
+                x: 640,
+                y: 600,
+                width: 240,
+                height: 38
+            },
+            {
+                x: 1470,
+                y: 680,
+                width: 920,
+                height: 340
+            },
+            {
+                x: 1680,
+                y: 580,
+                width: 260,
+                height: 38
+            },
+            {
+                x: 2540,
+                y: 660,
+                width: 880,
+                height: 360
+            },
+            {
+                x: 3560,
+                y: 600,
+                width: 320,
+                height: 42
+            },
+            {
+                x: 4020,
+                y: 540,
+                width: 360,
+                height: 42
+            },
+            {
+                x: 4520,
+                y: 500,
+                width: 300,
+                height: 40
+            },
+            {
+                x: 3560,
+                y: 720,
+                width: 1260,
+                height: 300
+            },
+            {
+                x: 4540,
+                y: 610,
+                width: 240,
+                height: 38
+            },
+            {
+                x: 4960,
+                y: 500,
+                width: 820,
+                height: 520
+            },
+            {
+                x: 5880,
+                y: 680,
+                width: 940,
+                height: 340
+            },
+            {
+                x: 6820,
+                y: 516,
+                width: 780,
+                height: 504
+            },
+            {
+                x: 7740,
+                y: 500,
+                width: 580,
+                height: 42
+            },
+            {
+                x: 7680,
+                y: 680,
+                width: 680,
+                height: 340
+            },
+            {
+                x: 8460,
+                y: 660,
+                width: 700,
+                height: 360
+            },
+            {
+                x: 9310,
+                y: 516,
+                width: 760,
+                height: 504
+            },
+            {
+                x: 10180,
+                y: 610,
+                width: 220,
+                height: 42
+            },
+            {
+                x: 10460,
+                y: 700,
+                width: 460,
+                height: 320
+            },
+            {
+                x: 10900,
+                y: 700,
+                width: 1100,
+                height: 320
+            },
+            {
+                x: 11700,
+                y: 450,
+                width: 180,
+                height: 36
+            }
+        ],
+        movingPlatforms: [],
+        mudZones: [],
+        ironCrates: [
+            {
+                id: 'iron_crate_wall',
+                x: 6260,
+                y: 620
+            },
+            {
+                id: 'iron_crate_chasm',
+                x: 8780,
+                y: 600
+            }
+        ],
+        enemies: [
+            {
+                id: 'terra_p1',
+                x: 980,
+                y: 700,
+                minX: 840,
+                maxX: 1120,
+                speed: 92
+            },
+            {
+                id: 'terra_p2',
+                x: 1960,
+                y: 680,
+                minX: 1760,
+                maxX: 2180,
+                speed: 96
+            },
+            {
+                id: 'terra_p3',
+                x: 4180,
+                y: 720,
+                minX: 3920,
+                maxX: 4440,
+                speed: 100
+            },
+            {
+                id: 'terra_p4',
+                x: 7240,
+                y: 516,
+                minX: 7040,
+                maxX: 7440,
+                speed: 104
+            },
+            {
+                id: 'terra_p5',
+                x: 8020,
+                y: 680,
+                minX: 7820,
+                maxX: 8220,
+                speed: 102
+            },
+            {
+                id: 'terra_p6',
+                x: 9720,
+                y: 516,
+                minX: 9520,
+                maxX: 9920,
+                speed: 108
+            }
+        ],
+        checkpoints: [
+            {
+                id: 'cp_xa_1',
+                x: 2680,
+                y: 660
+            },
+            {
+                id: 'cp_xa_treasure',
+                x: 5120,
+                y: 500
+            },
+            {
+                id: 'cp_xa_mid',
+                x: 8560,
+                y: 660
+            },
+            {
+                id: 'cp_xa_boss',
+                x: 10740,
+                y: 700
+            }
+        ],
+        props: [],
+        themeProps: [
+            {
+                x: 5400,
+                y: 500,
+                kind: 'image',
+                texture: 'watchtower',
+                scale: 0.22,
+                depth: 2
+            },
+            {
+                x: 3060,
+                y: 660,
+                kind: 'image',
+                texture: 'drum_tower',
+                scale: 0.20,
+                depth: 2
+            },
+            {
+                x: 1140,
+                y: 700,
+                kind: 'image',
+                texture: 'stone_lion',
+                scale: 0.11,
+                depth: 3
+            },
+            {
+                x: 10830,
+                y: 700,
+                kind: 'image',
+                texture: 'stone_lion',
+                scale: 0.11,
+                flipX: true,
+                depth: 3
+            },
+            {
+                x: 520,
+                y: 700,
+                kind: 'image',
+                texture: 'banner_flag',
+                scale: 0.12,
+                depth: 3
+            },
+            {
+                x: 5640,
+                y: 500,
+                kind: 'image',
+                texture: 'banner_flag',
+                scale: 0.12,
+                flipX: true,
+                depth: 3
+            },
+            {
+                x: 9980,
+                y: 516,
+                kind: 'image',
+                texture: 'banner_flag',
+                scale: 0.12,
+                depth: 3
+            }
+        ],
+        hazards: [],
+        milkTeas: [
+            {
+                id: 'tea_xa_1',
+                x: 4200,
+                y: 485
+            },
+            {
+                id: 'tea_xa_2',
+                x: 8020,
+                y: 445
+            },
+            {
+                id: 'tea_xa_3',
+                x: 10560,
+                y: 645
+            }
+        ],
+        coins: LEVEL_XIAN_COINS
     }
 ];
 function getLevelConfig(index) {
@@ -6097,6 +6630,7 @@ exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
 exports.LEVEL_PROPS = LEVEL_PROPS;
 exports.LEVEL1_COINS = LEVEL1_COINS;
 exports.LEVELS = LEVELS;
+
 //# sourceURL=src/levelData.ts
     },
     "src/scenes/BootScene.ts": function(exports, module, __require) {
@@ -6124,7 +6658,7 @@ class BootScene extends Phaser.Scene {
         barBg.lineStyle(3, 0x6b3410, 1);
         barBg.strokeRoundedRect(width / 2 - 140, height / 2 + 8, 280, 22, 11);
         const barFill = this.add.graphics();
-        const loadingText = this.add.text(width / 2, height / 2 + 48, '正在准备八大关卡...', {
+        const loadingText = this.add.text(width / 2, height / 2 + 48, '正在准备九大关卡...', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '18px',
             fontStyle: 'bold',
@@ -6150,12 +6684,14 @@ class BootScene extends Phaser.Scene {
         this.load.image('cd_skyline', 'assets/backgrounds/cd_skyline.png');
         this.load.image('hz_skyline', 'assets/backgrounds/hz_skyline.png');
         this.load.image('hb_skyline', 'assets/backgrounds/hb_skyline.png');
+        this.load.image('xa_skyline', 'assets/backgrounds/xa_skyline.png');
         this.load.image('grass_tile', 'assets/sprites/grass_tile.png');
         this.load.image('street_tile', 'assets/sprites/street_tile.png');
         this.load.image('cq_stone_tile', 'assets/sprites/cq_stone_tile.png');
         this.load.image('cd_stone_tile', 'assets/sprites/cd_stone_tile.png');
         this.load.image('hz_stone_tile', 'assets/sprites/hz_stone_tile.png');
         this.load.image('hb_ice_tile', 'assets/sprites/hb_ice_tile.png');
+        this.load.image('xa_brick_tile', 'assets/sprites/xa_brick_tile.png');
         this.load.image('lamp', 'assets/sprites/lamp.png');
         this.load.image('bus_stop', 'assets/sprites/bus_stop.png');
         this.load.image('stall', 'assets/sprites/stall.png');
@@ -6198,6 +6734,15 @@ class BootScene extends Phaser.Scene {
         this.load.image('iceking', 'assets/sprites/iceking.png');
         this.load.image('iceking_dizzy', 'assets/sprites/iceking_dizzy.png');
         this.load.image('fire_pepper', 'assets/sprites/fire_pepper.png');
+        this.load.image('watchtower', 'assets/sprites/watchtower.png');
+        this.load.image('drum_tower', 'assets/sprites/drum_tower.png');
+        this.load.image('stone_lion', 'assets/sprites/stone_lion.png');
+        this.load.image('banner_flag', 'assets/sprites/banner_flag.png');
+        this.load.image('terra_soldier', 'assets/sprites/terra_soldier.png');
+        this.load.image('terra_soldier_dizzy', 'assets/sprites/terra_soldier_dizzy.png');
+        this.load.image('terra_general', 'assets/sprites/terra_general.png');
+        this.load.image('terra_general_dizzy', 'assets/sprites/terra_general_dizzy.png');
+        this.load.image('magnet_stone', 'assets/sprites/magnet_stone.png');
         this.load.image('hero', 'assets/sprites/hero.png');
         this.load.image('hero_ride', 'assets/sprites/hero_ride.png');
         this.load.image('girlfriend', 'assets/sprites/girlfriend.png');
@@ -6518,6 +7063,97 @@ class BootScene extends Phaser.Scene {
             g.generateTexture('p_snowball', 40, 40);
             g.destroy();
         }
+        if (!this.textures.exists('p_ironcrate')) {
+            const g = this.make.graphics({
+                x: 0,
+                y: 0
+            }, false);
+            g.fillStyle(0x4a4f57, 1);
+            g.fillRoundedRect(1, 1, 62, 62, 5);
+            g.fillStyle(0x626872, 1);
+            g.fillRect(6, 6, 52, 52);
+            g.fillStyle(0x3a3e45, 1);
+            g.fillRect(6, 30, 52, 4);
+            g.fillRect(30, 6, 4, 52);
+            g.fillStyle(0x8a919c, 0.8);
+            g.fillRect(6, 6, 52, 3);
+            g.fillRect(6, 6, 3, 52);
+            g.fillStyle(0xb9c0cb, 1);
+            const rivets = [
+                [
+                    10,
+                    10
+                ],
+                [
+                    54,
+                    10
+                ],
+                [
+                    10,
+                    54
+                ],
+                [
+                    54,
+                    54
+                ]
+            ];
+            for (const r of rivets){
+                g.fillCircle(r[0], r[1], 3);
+            }
+            g.lineStyle(1.2, 0x23262b, 1);
+            for (const r of rivets){
+                g.strokeCircle(r[0], r[1], 3);
+            }
+            g.lineStyle(5, 0xc7ccd4, 1);
+            g.beginPath();
+            g.arc(32, 36, 11, Math.PI, 0, false);
+            g.strokePath();
+            g.lineStyle(5, 0xc7ccd4, 1);
+            g.beginPath();
+            g.moveTo(21, 36);
+            g.lineTo(21, 44);
+            g.moveTo(43, 36);
+            g.lineTo(43, 44);
+            g.strokePath();
+            g.fillStyle(0xe5383b, 1);
+            g.fillRect(18.5, 44, 5, 5);
+            g.fillStyle(0x3a7bd5, 1);
+            g.fillRect(40.5, 44, 5, 5);
+            g.lineStyle(3, 0x1b1d21, 1);
+            g.strokeRoundedRect(1.5, 1.5, 61, 61, 5);
+            g.generateTexture('p_ironcrate', 64, 64);
+            g.destroy();
+        }
+        if (!this.textures.exists('p_spear')) {
+            const g = this.make.graphics({
+                x: 0,
+                y: 0
+            }, false);
+            g.fillStyle(0x8a5a2b, 1);
+            g.fillRect(4, 8, 50, 5);
+            g.lineStyle(1.5, 0x3b2410, 1);
+            g.strokeRect(4, 8, 50, 5);
+            g.fillStyle(0xd9a441, 1);
+            g.fillTriangle(66, 10.5, 52, 3, 52, 18);
+            g.lineStyle(1.5, 0x6b4a12, 1);
+            g.strokeTriangle(66, 10.5, 52, 3, 52, 18);
+            g.fillStyle(0xc0392b, 1);
+            g.fillTriangle(0, 10.5, 10, 4, 10, 17);
+            g.generateTexture('p_spear', 68, 21);
+            g.destroy();
+        }
+        if (!this.textures.exists('p_magnet_mote')) {
+            const g = this.make.graphics({
+                x: 0,
+                y: 0
+            }, false);
+            g.fillStyle(0xfff2a8, 0.5);
+            g.fillCircle(6, 6, 6);
+            g.fillStyle(0xffd23f, 1);
+            g.fillCircle(6, 6, 3.2);
+            g.generateTexture('p_magnet_mote', 12, 12);
+            g.destroy();
+        }
     }
     createThemePropTextures() {
         if (!this.textures.exists('prop_glow_mushroom')) {
@@ -6733,6 +7369,7 @@ class BootScene extends Phaser.Scene {
 }
 
 exports.BootScene = BootScene;
+
 //# sourceURL=src/scenes/BootScene.ts
     },
     "src/scenes/TitleScene.ts": function(exports, module, __require) {
@@ -6800,6 +7437,8 @@ class TitleScene extends Phaser.Scene {
                 riding: false,
                 gliding: false,
                 hasFireball: false,
+                hasMagnet: false,
+                magnetActive: false,
                 fireballsFired: 0
             }
         });
@@ -6846,7 +7485,7 @@ class TitleScene extends Phaser.Scene {
         badgeBg.fillRoundedRect(-124, -78, 248, 36, 18);
         badgeBg.lineStyle(3, 0xffffff, 1);
         badgeBg.strokeRoundedRect(-124, -78, 248, 36, 18);
-        const badgeText = this.add.text(0, -60, '全 8 关 · 拯救奶茶妹妹', {
+        const badgeText = this.add.text(0, -60, '全 9 关 · 拯救奶茶妹妹', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '18px',
             fontStyle: 'bold',
@@ -6870,7 +7509,7 @@ class TitleScene extends Phaser.Scene {
             stroke: '#ffffff',
             strokeThickness: 10
         }).setOrigin(0.5);
-        const subtitle = this.add.text(0, 52, '上海街头 · 重庆山城 · 成都宽窄 · 青青草地 · 蘑菇沼泽 · 杭州西湖 · 沙漠遗迹 · 哈尔滨冰雪 — 救回奶茶妹妹！', {
+        const subtitle = this.add.text(0, 52, '上海街头 · 重庆山城 · 成都宽窄 · 青青草地 · 蘑菇沼泽 · 杭州西湖 · 沙漠遗迹 · 哈尔滨冰雪 · 西安城墙 — 救回奶茶妹妹！', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '13px',
             fontStyle: 'bold',
@@ -7093,6 +7732,7 @@ class TitleScene extends Phaser.Scene {
 }
 
 exports.TitleScene = TitleScene;
+
 //# sourceURL=src/scenes/TitleScene.ts
     },
     "src/scenes/GameScene.ts": function(exports, module, __require) {
@@ -7101,7 +7741,7 @@ const { soundManager } = __require("src/audio.ts");
 const { getLevelConfig, LEVELS } = __require("src/levelData.ts");
 const { vibrate } = __require("src/platform.ts");
 const { addPersistentPoints, CONTINUE_POINTS_COST, getPersistentPoints, INITIAL_LIVES, isScooterUnlocked, onPointsChanged, spendPersistentPoints, unlockScooter, updateGlobalState } = __require("src/stateBridge.ts");
-const { ArenaPillarDef, BossPhase, CoinDef, FallingRockHazardDef, GameScreen, IceBlockDef, LevelConfig, MilkTeaDef, MovingPlatformDef, MudZoneDef, PatrolEnemyDef, SkillType } = __require("src/types.ts");
+const { ArenaPillarDef, BossPhase, CoinDef, FallingRockHazardDef, GameScreen, IceBlockDef, IronCrateDef, LevelConfig, MilkTeaDef, MovingPlatformDef, MudZoneDef, PatrolEnemyDef, SkillType } = __require("src/types.ts");
 const HERO_SCALE = 0.34;
 const HERO_RIDE_SCALE = 0.085;
 const BOSS_ROLL_SCALE = 0.45;
@@ -7114,6 +7754,7 @@ const PATROL_TANGHULU_SCALE = 0.068;
 const PATROL_HEDGEHOG_SCALE = 0.20;
 const PATROL_MUSHROOM_SCALE = 0.115;
 const PATROL_SCORPION_SCALE = 0.11;
+const PATROL_TERRA_SOLDIER_SCALE = 0.074;
 const TREASURE_HITSTOP = 0.08;
 const TREASURE_SLOWMO_SCALE = 0.3;
 const TREASURE_SLOWMO_HOLD = 0.6;
@@ -7155,6 +7796,15 @@ const FIREBALL_SPEED = 520;
 const FIREBALL_RANGE = 420;
 const FIREBALL_COOLDOWN = 0.45;
 const ICEKING_SHIELD_HITS_REQUIRED = 2;
+const MAGNET_COIN_RADIUS = 190;
+const MAGNET_COIN_SPEED = 620;
+const MAGNET_CRATE_RADIUS = 260;
+const MAGNET_CRATE_SPEED = 180;
+const MAGNET_CRATE_BAND_Y = 120;
+const IRON_CRATE_SIZE = 64;
+const TERRA_SPEAR_GRAVITY = 900;
+const TERRA_CHARGE_WINDUP = 0.65;
+const TERRA_DIZZY_SEC = 3.0;
 const COYOTE_TIME = 0.12;
 const JUMP_BUFFER_TIME = 0.13;
 class GameScene extends Phaser.Scene {
@@ -7174,6 +7824,8 @@ class GameScene extends Phaser.Scene {
     mudZones = [];
     iceBlockGroup;
     iceBlocks = [];
+    ironCrateGroup;
+    ironCrates = [];
     fireballs = [];
     arenaPillars = [];
     arenaLeftGate;
@@ -7220,6 +7872,13 @@ class GameScene extends Phaser.Scene {
     iceKingMoveDir = -1;
     iceKingShieldHits = 0;
     iceKingShieldGraphic;
+    spearProjectiles = [];
+    terraShotsLeft = 0;
+    terraShotCooldown = 0;
+    terraMoveDir = -1;
+    terraChargeWinding = false;
+    terraChargeDir = -1;
+    terraChargeElapsed = 0;
     burrowMound;
     burrowRing;
     burrowTargetX = 0;
@@ -7242,6 +7901,9 @@ class GameScene extends Phaser.Scene {
     hasDash = false;
     hasGlide = false;
     hasFireball = false;
+    hasMagnet = false;
+    magnetActive = false;
+    magnetTrailTimer = 0;
     activeSkill = null;
     jumpsRemaining = 1;
     isDashing = false;
@@ -7403,6 +8065,9 @@ class GameScene extends Phaser.Scene {
         this.hasDash = false;
         this.hasGlide = false;
         this.hasFireball = false;
+        this.hasMagnet = false;
+        this.magnetActive = false;
+        this.magnetTrailTimer = 0;
         this.activeSkill = null;
         this.jumpsRemaining = 1;
         this.isDashing = false;
@@ -7472,6 +8137,13 @@ class GameScene extends Phaser.Scene {
         this.iceKingMoveDir = -1;
         this.iceKingShieldHits = 0;
         this.iceKingShieldGraphic = undefined;
+        this.spearProjectiles = [];
+        this.terraShotsLeft = 0;
+        this.terraShotCooldown = 0;
+        this.terraMoveDir = -1;
+        this.terraChargeWinding = false;
+        this.terraChargeDir = -1;
+        this.terraChargeElapsed = 0;
         this.burrowMound = undefined;
         this.burrowRing = undefined;
         this.tailSwipeArc = undefined;
@@ -7502,6 +8174,7 @@ class GameScene extends Phaser.Scene {
         this.fallingRocks = [];
         this.mudZones = [];
         this.iceBlocks = [];
+        this.ironCrates = [];
         this.fireballs = [];
         this.arenaPillars = [];
         this.treasureOrbiters = [];
@@ -7562,6 +8235,11 @@ class GameScene extends Phaser.Scene {
             const snowCore = this.add.circle(720, 138, 46, 0xf2fbff, 0.80).setScrollFactor(0.05, 0.03).setDepth(-24);
             void snowHalo;
             void snowCore;
+        } else if (this.level.theme.atmosphere === 'dust') {
+            const duskHalo = this.add.circle(760, 170, 140, 0xffc266, 0.20).setScrollFactor(0.05, 0.03).setDepth(-24);
+            const duskCore = this.add.circle(760, 170, 58, 0xfff0c2, 0.80).setScrollFactor(0.05, 0.03).setDepth(-24);
+            void duskHalo;
+            void duskCore;
         }
         const hillsTex = this.level.theme.hillsTexture ?? 'hills_mid';
         const hillsY = hillsTex === 'cq_skyline' ? 140 : this.level.worldHeight > 900 ? this.level.worldHeight - 760 : 70;
@@ -7572,6 +8250,7 @@ class GameScene extends Phaser.Scene {
         this.buildLevelGeometry();
         this.buildMudZones();
         this.buildIceBlocks();
+        this.buildIronCrates();
         this.buildThemeProps();
         this.buildMovingPlatforms();
         this.buildMilkTeas();
@@ -7583,6 +8262,7 @@ class GameScene extends Phaser.Scene {
         this.buildWorldPrompts();
         this.physics.add.collider(this.hero, this.platforms);
         this.physics.add.collider(this.hero, this.iceBlockGroup);
+        this.physics.add.collider(this.hero, this.ironCrateGroup);
         this.physics.add.collider(this.hero, this.movingPlatformGroup, (_heroObj, platObj)=>{
             const heroBody = this.hero.body;
             const plat = this.movingPlatforms.find((m)=>m.collider === platObj);
@@ -7865,6 +8545,163 @@ class GameScene extends Phaser.Scene {
             });
         }
     }
+    buildIronCrates() {
+        this.ironCrateGroup = this.physics.add.staticGroup();
+        this.ironCrates = [];
+        const defs = this.level.ironCrates ?? [];
+        for (const def of defs){
+            const sprite = this.ironCrateGroup.create(def.x, def.y, 'p_ironcrate');
+            sprite.setDepth(9);
+            sprite.body.updateFromGameObject();
+            this.ironCrates.push({
+                def,
+                sprite,
+                x: def.x,
+                y: def.y,
+                vy: 0,
+                grounded: false,
+                pulling: false,
+                fxTimer: 0
+            });
+        }
+    }
+    limitIronCrateStep(crate, dir, step) {
+        const half = IRON_CRATE_SIZE / 2;
+        const top = crate.y - half;
+        const bottom = crate.y + half;
+        const leadEdge = crate.x + dir * half;
+        let allowed = step;
+        for (const p of this.level.platforms){
+            if (bottom > p.y + 2 && top < p.y + p.height - 2) {
+                if (dir > 0 && p.x >= leadEdge - 0.5) {
+                    allowed = Math.min(allowed, Math.max(0, p.x - leadEdge));
+                } else if (dir < 0 && p.x + p.width <= leadEdge + 0.5) {
+                    allowed = Math.min(allowed, Math.max(0, leadEdge - (p.x + p.width)));
+                }
+            }
+        }
+        for (const other of this.ironCrates){
+            if (other === crate || Math.abs(other.y - crate.y) >= IRON_CRATE_SIZE - 2) continue;
+            const free = (other.x - crate.x) * dir - IRON_CRATE_SIZE;
+            if (free >= -0.5) {
+                allowed = Math.min(allowed, Math.max(0, free));
+            }
+        }
+        const supportedAt = (lx)=>this.level.platforms.some((p)=>Math.abs(p.y - bottom) <= 2 && lx >= p.x - 0.01 && lx <= p.x + p.width + 0.01);
+        if (allowed > 0 && !supportedAt(leadEdge + dir * allowed)) {
+            let lo = 0;
+            let hi = allowed;
+            for(let i = 0; i < 10; i++){
+                const mid = (lo + hi) / 2;
+                if (supportedAt(leadEdge + dir * mid)) lo = mid;
+                else hi = mid;
+            }
+            allowed = lo;
+        }
+        return Math.max(0, allowed);
+    }
+    updateIronCrates(dt) {
+        if (this.ironCrates.length === 0) return;
+        const half = IRON_CRATE_SIZE / 2;
+        const heroBody = this.hero.body;
+        const canPull = this.magnetActive && (this.screenState === 'playing' || this.screenState === 'boss');
+        for (const crate of this.ironCrates){
+            let moved = false;
+            if (!crate.grounded) {
+                crate.vy = Math.min(crate.vy + GRAVITY * dt, 900);
+                const prevBottom = crate.y + half;
+                let newY = crate.y + crate.vy * dt;
+                let landTop = Infinity;
+                for (const p of this.level.platforms){
+                    if (crate.x + half > p.x + 1 && crate.x - half < p.x + p.width - 1 && prevBottom <= p.y + 2 && newY + half >= p.y && p.y < landTop) {
+                        landTop = p.y;
+                    }
+                }
+                if (landTop !== Infinity) {
+                    newY = landTop - half;
+                    crate.vy = 0;
+                    crate.grounded = true;
+                    soundManager.playCrateThud();
+                }
+                crate.y = newY;
+                moved = true;
+            }
+            crate.pulling = false;
+            if (canPull && crate.grounded) {
+                const dx = heroBody.center.x - crate.x;
+                const dy = heroBody.center.y - crate.y;
+                if (Math.hypot(dx, dy) <= MAGNET_CRATE_RADIUS && Math.abs(dy) <= MAGNET_CRATE_BAND_Y) {
+                    const gap = Math.abs(dx) - half - heroBody.halfWidth;
+                    if (gap > 0.5) {
+                        const dir = Math.sign(dx);
+                        const step = this.limitIronCrateStep(crate, dir, Math.min(MAGNET_CRATE_SPEED * dt, gap));
+                        if (step > 0.001) {
+                            crate.x += dir * step;
+                            crate.pulling = true;
+                            moved = true;
+                        }
+                    }
+                }
+            }
+            if (moved) {
+                crate.sprite.setPosition(crate.x, crate.y);
+                crate.sprite.body.updateFromGameObject();
+            }
+            if (crate.pulling) {
+                crate.sprite.setTint(0xffe9a6);
+                crate.fxTimer -= dt;
+                if (crate.fxTimer <= 0) {
+                    crate.fxTimer = 0.09;
+                    this.spawnMagnetMote(crate.x, crate.y + Phaser.Math.Between(-14, 14), this.hero.x, this.hero.y - 38, 0.26);
+                    this.spawnDustBurst(crate.x - Math.sign(heroBody.center.x - crate.x) * half, crate.y + half - 4, 1, 0xd9c7a0);
+                    soundManager.playMagnetPull();
+                }
+            } else {
+                crate.sprite.clearTint();
+            }
+        }
+    }
+    spawnMagnetMote(fromX, fromY, toX, toY, durationSec) {
+        const p = this.add.image(fromX, fromY, 'p_magnet_mote').setScale(Phaser.Math.FloatBetween(0.7, 1.1)).setAlpha(0.9).setDepth(14);
+        this.hudCam.ignore(p);
+        const t = 0.55;
+        this.tweens.add({
+            targets: p,
+            x: fromX + (toX - fromX) * t,
+            y: fromY + (toY - fromY) * t,
+            scale: 0.15,
+            alpha: 0,
+            duration: Math.round(durationSec * 1000),
+            ease: 'Sine.easeIn',
+            onComplete: ()=>p.destroy()
+        });
+    }
+    updateMagnetCoins(dt) {
+        if (!this.hasMagnet) return;
+        const hx = this.hero.x;
+        const hy = this.hero.y - 38;
+        for (const c of this.coins){
+            if (c.collected || !c.sprite.active) continue;
+            const dx = hx - c.x;
+            const dy = hy - c.y;
+            const d = Math.hypot(dx, dy);
+            if (!c.flying && d <= MAGNET_COIN_RADIUS) {
+                c.flying = true;
+                c.trailTimer = 0;
+            }
+            if (c.flying && d > 0.5) {
+                const step = Math.min(d, MAGNET_COIN_SPEED * dt);
+                c.x += dx / d * step;
+                c.y += dy / d * step;
+                c.sprite.setPosition(c.x, c.y);
+                c.trailTimer += dt;
+                if (c.trailTimer >= 0.045) {
+                    c.trailTimer = 0;
+                    this.spawnMagnetMote(c.x, c.y, hx, hy, 0.18);
+                }
+            }
+        }
+    }
     buildThemeProps() {
         for (const tp of this.level.themeProps){
             const depth = tp.depth ?? 4;
@@ -7976,7 +8813,11 @@ class GameScene extends Phaser.Scene {
                 def: c,
                 sprite,
                 phase: c.x * 0.015 + c.y * 0.008,
-                collected: false
+                collected: false,
+                x: c.x,
+                y: c.y,
+                flying: false,
+                trailTimer: 0
             });
         }
     }
@@ -8098,6 +8939,14 @@ class GameScene extends Phaser.Scene {
                 body.setImmovable(true);
                 body.setSize(460, 1120, false);
                 body.setOffset((736 - 460) / 2, 1591 - 1120 - 20);
+            } else if (kind === 'terra_soldier') {
+                baseScale = PATROL_TERRA_SOLDIER_SCALE;
+                sprite = this.physics.add.sprite(def.x, def.y, 'terra_soldier').setOrigin(0.5, 1).setScale(baseScale).setDepth(10);
+                const body = sprite.body;
+                body.setAllowGravity(false);
+                body.setImmovable(true);
+                body.setSize(520, 1180, false);
+                body.setOffset((848 - 520) / 2, 1401 - 1180 - 20);
             } else if (kind === 'mushroom') {
                 baseScale = PATROL_MUSHROOM_SCALE;
                 sprite = this.physics.add.sprite(def.x, def.y, 'bounce_mushroom').setOrigin(0.5, 1).setScale(baseScale).setTint(0x9b7dff).setDepth(10);
@@ -8193,6 +9042,13 @@ class GameScene extends Phaser.Scene {
             const bh = Math.round((fh || 1689) * 0.78);
             body.setSize(bw, bh, false);
             body.setOffset(((fw || 1382) - bw) / 2, (fh || 1689) - bh - 16);
+            return;
+        }
+        if (kind === 'terra_general') {
+            const bw = Math.round((fw || 1198) * 0.62);
+            const bh = Math.round((fh || 1721) * 0.78);
+            body.setSize(bw, bh, false);
+            body.setOffset(((fw || 1198) - bw) / 2, (fh || 1721) - bh - 16);
             return;
         }
         if (kind === 'witch') {
@@ -8474,8 +9330,11 @@ class GameScene extends Phaser.Scene {
             this.touchJumpHeld = down;
             if (down) soundManager.unlock();
         }, 'jump');
-        const isFireballLevel = this.level.treasure.skill === 'fireball';
-        this.touchDashBtn = this.createTouchButton(isFireballLevel ? '射' : '冲', isFireballLevel ? 0xff6b24 : 0xffa62b, isFireballLevel ? 0x9e2a08 : 0xb55a07, (down)=>{
+        const skillKind = this.level.treasure.skill;
+        const skillBtnLabel = skillKind === 'fireball' ? '射' : skillKind === 'magnet' ? '吸' : '冲';
+        const skillFillColor = skillKind === 'fireball' ? 0xff6b24 : skillKind === 'magnet' ? 0xd9483b : 0xffa62b;
+        const skillShadowColor = skillKind === 'fireball' ? 0x9e2a08 : skillKind === 'magnet' ? 0x7a1c14 : 0xb55a07;
+        this.touchDashBtn = this.createTouchButton(skillBtnLabel, skillFillColor, skillShadowColor, (down)=>{
             this.touchDashHeld = down;
             if (down) soundManager.unlock();
         }, 'dash');
@@ -8794,7 +9653,7 @@ class GameScene extends Phaser.Scene {
         const badgeBg = this.add.graphics();
         badgeBg.fillStyle(0xff7b29, 1);
         badgeBg.fillRoundedRect(-108, -144, 216, 32, 16);
-        const badgeTxt = this.add.text(0, -128, '★ 全 8 关大满贯 ★', {
+        const badgeTxt = this.add.text(0, -128, '★ 全 9 关大满贯 ★', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '16px',
             fontStyle: 'bold',
@@ -8814,13 +9673,15 @@ class GameScene extends Phaser.Scene {
             fontStyle: 'bold',
             color: '#4a2107'
         }).setOrigin(0.5);
-        const clearedList = this.add.text(0, 12, '✓ 上海街头 · ✓ 重庆山城 · ✓ 成都宽窄 · ✓ 青草原野 · ✓ 蘑菇沼泽 · ✓ 杭州西湖 · ✓ 沙漠遗迹 · ✓ 哈尔滨冰雪', {
+        const clearedList = this.add.text(0, 14, '✓ 上海街头 · ✓ 重庆山城 · ✓ 成都宽窄 · ✓ 青草原野 · ✓ 蘑菇沼泽\n✓ 杭州西湖 · ✓ 沙漠遗迹 · ✓ 哈尔滨冰雪 · ✓ 西安城墙', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-            fontSize: '10px',
+            fontSize: '12px',
             fontStyle: 'bold',
-            color: '#1b7a58'
+            color: '#1b7a58',
+            align: 'center',
+            lineSpacing: 4
         }).setOrigin(0.5);
-        const scoreTxt = this.add.text(0, 44, '', {
+        const scoreTxt = this.add.text(0, 50, '', {
             fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
             fontSize: '17px',
             fontStyle: 'bold',
@@ -9369,7 +10230,9 @@ class GameScene extends Phaser.Scene {
     }
     getSkillButtonLabel() {
         const skill = this.activeSkill ?? this.level.treasure.skill;
-        return skill === 'fireball' ? '射' : '冲';
+        if (skill === 'fireball') return '射';
+        if (skill === 'magnet') return '吸';
+        return '冲';
     }
     setTouchControlsVisible(visible) {
         this.touchLeftBtn.setVisible(visible);
@@ -9380,7 +10243,7 @@ class GameScene extends Phaser.Scene {
         if (showRide) {
             this.updateTouchRideVisual();
         }
-        const showSkill = visible && (this.level.treasure.skill === 'dash' || this.level.treasure.skill === 'fireball');
+        const showSkill = visible && (this.level.treasure.skill === 'dash' || this.level.treasure.skill === 'fireball' || this.level.treasure.skill === 'magnet');
         this.touchDashBtn.setVisible(showSkill);
         if (showSkill) {
             this.updateTouchDashVisual();
@@ -9402,6 +10265,17 @@ class GameScene extends Phaser.Scene {
             const ready = this.fireballCooldownTimer <= 0;
             this.touchDashBtn.setAlpha(ready ? 1.0 : 0.52);
             this.touchDashRing.setVisible(ready);
+            return;
+        }
+        const isMagnet = this.activeSkill === 'magnet' || !this.activeSkill && this.level.treasure.skill === 'magnet';
+        if (isMagnet) {
+            if (!this.hasMagnet) {
+                this.touchDashBtn.setAlpha(0.38);
+                this.touchDashRing.setVisible(false);
+                return;
+            }
+            this.touchDashBtn.setAlpha(1.0);
+            this.touchDashRing.setVisible(true);
             return;
         }
         if (!this.hasDash) {
@@ -9512,11 +10386,13 @@ class GameScene extends Phaser.Scene {
         this.elapsedSeconds += rawDt;
         this.updateMovingPlatforms(worldDt);
         this.updateHero(worldDt);
+        this.updateIronCrates(worldDt);
         this.updatePatrolEnemies(worldDt);
         this.updateHazards(worldDt);
         this.updateHeroTransformAura(worldDt);
         this.checkTreasurePickup();
         this.checkMilkTeaPickups();
+        this.updateMagnetCoins(worldDt);
         this.checkCoinPickups();
         this.checkCheckpoints();
         this.checkBossTrigger();
@@ -9526,6 +10402,7 @@ class GameScene extends Phaser.Scene {
         this.updateFanProjectiles(worldDt);
         this.updatePetalProjectiles(worldDt);
         this.updateSnowballProjectiles(worldDt);
+        this.updateSpearProjectiles(worldDt);
         this.updateFireballs(worldDt);
         this.syncStateSnapshot();
     }
@@ -9535,7 +10412,9 @@ class GameScene extends Phaser.Scene {
             c.phase += dt * 4.4;
             const spin = Math.abs(Math.cos(c.phase));
             c.sprite.setScale(0.76 * (0.24 + 0.76 * spin), 0.76);
-            c.sprite.setY(c.def.y + Math.sin(c.phase * 0.9) * 3.5);
+            if (!c.flying) {
+                c.sprite.setY(c.y + Math.sin(c.phase * 0.9) * 3.5);
+            }
             if (spin > 0.93) {
                 c.sprite.setTint(0xfffde6);
             } else {
@@ -9549,14 +10428,14 @@ class GameScene extends Phaser.Scene {
         const hy = this.hero.y - 38;
         for (const c of this.coins){
             if (c.collected) continue;
-            const dx = hx - c.def.x;
-            const dy = hy - c.def.y;
+            const dx = hx - c.x;
+            const dy = hy - c.y;
             if (dx * dx + dy * dy <= 42 * 42) {
                 c.collected = true;
                 c.sprite.destroy();
                 this.runCoins += 1;
                 soundManager.playCoin();
-                this.spawnSparkleBurst(c.def.x, c.def.y, 5, 0xffe042);
+                this.spawnSparkleBurst(c.x, c.y, 5, 0xffe042);
                 this.awardPoints(10, 'coin');
             }
         }
@@ -9622,7 +10501,7 @@ class GameScene extends Phaser.Scene {
         const style = this.level.theme.atmosphere;
         if (style === 'none') return;
         this.atmosphereTimer += dt;
-        const interval = style === 'mist' ? 0.42 : style === 'petals' || style === 'lake_petals' ? 0.28 : style === 'spores' ? 0.22 : style === 'snow' ? 0.16 : 0.14;
+        const interval = style === 'mist' ? 0.42 : style === 'petals' || style === 'lake_petals' ? 0.28 : style === 'dust' ? 0.24 : style === 'spores' ? 0.22 : style === 'snow' ? 0.16 : 0.14;
         if (this.atmosphereTimer < interval) return;
         this.atmosphereTimer = 0;
         const cam = this.cameras.main;
@@ -9729,6 +10608,23 @@ class GameScene extends Phaser.Scene {
                 targets: p,
                 x: sx - Phaser.Math.Between(45, 130),
                 y: sy + Phaser.Math.Between(180, 360),
+                alpha: 0,
+                duration: Phaser.Math.Between(2600, 4200),
+                ease: 'Sine.easeInOut',
+                onComplete: ()=>p.destroy()
+            });
+        } else if (style === 'dust') {
+            const sx = viewX + Phaser.Math.FloatBetween(-20, viewW + 60);
+            const sy = viewY + Phaser.Math.FloatBetween(10, viewH * 0.62);
+            const isLeaf = Math.random() < 0.42;
+            const tint = isLeaf ? Math.random() < 0.55 ? 0xe07a32 : 0xf2b149 : Math.random() < 0.6 ? 0xffe4ad : 0xd9a86c;
+            const p = this.add.image(sx, sy, 'p_circle').setTint(tint).setScale(isLeaf ? Phaser.Math.FloatBetween(0.42, 0.64) : Phaser.Math.FloatBetween(0.16, 0.32), isLeaf ? Phaser.Math.FloatBetween(0.18, 0.28) : Phaser.Math.FloatBetween(0.16, 0.32)).setRotation(Phaser.Math.FloatBetween(-0.8, 0.8)).setAlpha(Phaser.Math.FloatBetween(0.42, 0.72)).setDepth(9);
+            this.hudCam.ignore(p);
+            this.tweens.add({
+                targets: p,
+                x: sx - Phaser.Math.Between(65, 155),
+                y: sy + Phaser.Math.Between(80, 210),
+                rotation: p.rotation + Phaser.Math.FloatBetween(-1.8, 1.8),
                 alpha: 0,
                 duration: Phaser.Math.Between(2600, 4200),
                 ease: 'Sine.easeInOut',
@@ -9855,9 +10751,9 @@ class GameScene extends Phaser.Scene {
                     }
                 }
             }
-            if (kind === 'cone' || kind === 'chili' || kind === 'skewer' || kind === 'lotuspod' || kind === 'tanghulu') {
+            if (kind === 'cone' || kind === 'chili' || kind === 'skewer' || kind === 'lotuspod' || kind === 'tanghulu' || kind === 'terra_soldier') {
                 enemy.sprite.setFlipX(enemy.dir > 0);
-                enemy.bobPhase += dt * (kind === 'chili' ? 10 : kind === 'skewer' ? 9.2 : kind === 'tanghulu' ? 9.0 : kind === 'lotuspod' ? 8.4 : 9.5);
+                enemy.bobPhase += dt * (kind === 'chili' ? 10 : kind === 'skewer' ? 9.2 : kind === 'tanghulu' ? 9.0 : kind === 'terra_soldier' ? 8.6 : kind === 'lotuspod' ? 8.4 : 9.5);
                 enemy.sprite.setRotation(Math.sin(enemy.bobPhase) * (kind === 'chili' ? 0.07 : kind === 'skewer' ? 0.065 : 0.06));
             } else if (kind === 'hedgehog') {
                 enemy.sprite.setFlipX(enemy.dir < 0);
@@ -9953,7 +10849,7 @@ class GameScene extends Phaser.Scene {
                     }
                 });
             } else {
-                const isClassicHop = this.level.enemyKind === 'hedgehog' || this.level.enemyKind === 'cone' || this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu';
+                const isClassicHop = this.level.enemyKind === 'hedgehog' || this.level.enemyKind === 'cone' || this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu' || this.level.enemyKind === 'terra_soldier';
                 heroBody.setVelocityY(isClassicHop ? -470 : NORMAL_STOMP_VEL);
                 this.jumpsRemaining = this.hasDoubleJump ? 1 : 0;
                 soundManager.playEnemyStomp();
@@ -9979,8 +10875,8 @@ class GameScene extends Phaser.Scene {
                 enemy.alive = false;
                 enemyBody.enable = false;
                 enemy.sprite.stop();
-                if (this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu') {
-                    const dizzyTex = this.level.enemyKind === 'skewer' ? 'skewer_dizzy' : this.level.enemyKind === 'lotuspod' ? 'lotuspod_dizzy' : this.level.enemyKind === 'tanghulu' ? 'tanghulu_dizzy' : 'chili_dizzy';
+                if (this.level.enemyKind === 'chili' || this.level.enemyKind === 'skewer' || this.level.enemyKind === 'lotuspod' || this.level.enemyKind === 'tanghulu' || this.level.enemyKind === 'terra_soldier') {
+                    const dizzyTex = this.level.enemyKind === 'skewer' ? 'skewer_dizzy' : this.level.enemyKind === 'terra_soldier' ? 'terra_soldier_dizzy' : this.level.enemyKind === 'lotuspod' ? 'lotuspod_dizzy' : this.level.enemyKind === 'tanghulu' ? 'tanghulu_dizzy' : 'chili_dizzy';
                     const dizzyScale = this.level.enemyKind === 'lotuspod' ? enemy.baseScale * 1.12 : this.level.enemyKind === 'tanghulu' ? enemy.baseScale * 1.10 : enemy.baseScale;
                     enemy.sprite.setTexture(dizzyTex);
                     enemy.sprite.setRotation(0);
@@ -10103,6 +10999,7 @@ class GameScene extends Phaser.Scene {
             jumpJustReleased,
             dashJustPressed,
             fireballJustPressed,
+            skillHeld: fireballPressed,
             rideJustPressed
         };
     }
@@ -10427,7 +11324,7 @@ class GameScene extends Phaser.Scene {
                 this.spawnDustBurst(this.hero.x, this.hero.y, 2, 0xc77dff);
             }
         }
-        const { moveX, jumpPressed, jumpJustPressed, jumpJustReleased, dashJustPressed, fireballJustPressed, rideJustPressed } = this.readMovementInput();
+        const { moveX, jumpPressed, jumpJustPressed, jumpJustReleased, dashJustPressed, fireballJustPressed, skillHeld, rideJustPressed } = this.readMovementInput();
         const glideInputHeld = jumpPressed || this.hasGlide && Boolean(this.keyK?.isDown);
         if (rideJustPressed && isScooterUnlocked()) {
             this.toggleRiding();
@@ -10437,6 +11334,18 @@ class GameScene extends Phaser.Scene {
         }
         if (fireballJustPressed && this.hasFireball) {
             this.triggerFireball();
+        }
+        this.magnetActive = this.hasMagnet && this.activeSkill === 'magnet' && skillHeld && this.hurtLockTimer <= 0 && (this.screenState === 'playing' || this.screenState === 'boss');
+        if (this.magnetActive) {
+            this.magnetTrailTimer += dt;
+            if (this.magnetTrailTimer >= 0.14) {
+                this.magnetTrailTimer = 0;
+                const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
+                const dist = Phaser.Math.FloatBetween(54, 96);
+                this.spawnMagnetMote(this.hero.x + Math.cos(ang) * dist, this.hero.y - 38 + Math.sin(ang) * dist * 0.65, this.hero.x, this.hero.y - 38, 0.22);
+            }
+        } else {
+            this.magnetTrailTimer = 0;
         }
         if (this.isDashing) {
             this.endGlideIfActive();
@@ -10677,6 +11586,8 @@ class GameScene extends Phaser.Scene {
         this.hasDash = tr.skill === 'dash';
         this.hasGlide = tr.skill === 'glide';
         this.hasFireball = tr.skill === 'fireball';
+        this.hasMagnet = tr.skill === 'magnet';
+        this.magnetActive = false;
         this.jumpsRemaining = this.hasDoubleJump ? 2 : 1;
         const fx = this.treasureSprite?.x ?? this.hero.x;
         const fy = this.treasureSprite?.y ?? this.hero.y - 42;
@@ -10737,7 +11648,7 @@ class GameScene extends Phaser.Scene {
         if (this.hasDoubleJump || this.hasHighJump || this.hasGlide) {
             this.touchJumpRing.setVisible(true);
         }
-        if (this.hasDash || this.hasFireball) {
+        if (this.hasDash || this.hasFireball || this.hasMagnet) {
             this.updateTouchDashVisual();
         }
         this.startLetterbox('treasure');
@@ -10858,6 +11769,13 @@ class GameScene extends Phaser.Scene {
         this.iceKingShieldHits = 0;
         this.clearSnowballProjectiles();
         this.clearIceKingShield();
+        this.terraShotsLeft = 0;
+        this.terraShotCooldown = 0;
+        this.terraMoveDir = -1;
+        this.terraChargeWinding = false;
+        this.terraChargeDir = -1;
+        this.terraChargeElapsed = 0;
+        this.clearSpearProjectiles();
         this.arenaLeftGate.body.enable = true;
         this.arenaLeftGateVisual.setVisible(true);
         this.bossBarContainer.setVisible(true);
@@ -10885,6 +11803,8 @@ class GameScene extends Phaser.Scene {
             this.updateLotusKingBoss(dt);
         } else if (kind === 'iceking') {
             this.updateIceKingBoss(dt);
+        } else if (kind === 'terra_general') {
+            this.updateTerraGeneralBoss(dt);
         } else if (kind === 'witch') {
             this.updateWitchBoss(dt);
         } else if (kind === 'scorpion') {
@@ -11810,6 +12730,245 @@ class GameScene extends Phaser.Scene {
         }
         this.snowballProjectiles = [];
     }
+    updateTerraGeneralBoss(dt) {
+        const arena = this.level.boss.arena;
+        const body = this.boss.body;
+        this.bossTimer -= dt;
+        const minBossX = arena.leftWallX + 95;
+        const maxBossX = arena.girlfriendBalconyX - 180;
+        if (this.bossPhase === 'intro') {
+            body.setVelocityX(0);
+            if (this.bossTimer <= 0) {
+                this.hideSpeech();
+                this.enterTerraSpearVolley();
+            }
+        } else if (this.bossPhase === 'spear_volley') {
+            this.bossDir = this.hero.x < this.boss.x ? -1 : 1;
+            this.boss.setFlipX(this.bossDir > 0);
+            const moveSpeed = 100 + (this.bossMaxHp - this.bossHp) * 18;
+            if (this.boss.x <= minBossX && this.terraMoveDir < 0) {
+                this.terraMoveDir = 1;
+            } else if (this.boss.x >= maxBossX && this.terraMoveDir > 0) {
+                this.terraMoveDir = -1;
+            }
+            if (body.blocked.left && this.terraMoveDir < 0) {
+                this.terraMoveDir = 1;
+            } else if (body.blocked.right && this.terraMoveDir > 0) {
+                this.terraMoveDir = -1;
+            }
+            body.setVelocityX(this.terraShotsLeft > 0 ? this.terraMoveDir * moveSpeed : 0);
+            this.boss.setRotation(Math.sin(this.time.now * 0.011) * 0.045);
+            this.terraShotCooldown -= dt;
+            if (this.terraShotsLeft > 0 && this.terraShotCooldown <= 0) {
+                this.spawnSpearProjectile(this.terraShotsLeft);
+                this.terraShotsLeft -= 1;
+                this.terraShotCooldown = this.terraShotsLeft > 0 ? 0.46 : 0.56;
+            } else if (this.terraShotsLeft <= 0 && this.terraShotCooldown <= 0 || this.bossTimer <= 0) {
+                this.enterTerraCharge();
+            }
+        } else if (this.bossPhase === 'charge') {
+            this.terraChargeElapsed += dt;
+            if (this.terraChargeWinding) {
+                body.setVelocityX(0);
+                this.terraChargeDir = this.hero.x < this.boss.x ? -1 : 1;
+                this.bossDir = this.terraChargeDir;
+                this.boss.setFlipX(this.terraChargeDir > 0);
+                this.bossExclamation.setPosition(this.boss.x, this.boss.y - 196).setVisible(true);
+                this.boss.setRotation(Math.sin(this.time.now * 0.055) * 0.12);
+                if (this.terraChargeElapsed >= TERRA_CHARGE_WINDUP) {
+                    this.terraChargeWinding = false;
+                    this.terraChargeElapsed = 0;
+                    this.bossTimer = 4.0;
+                    this.bossExclamation.setVisible(false);
+                    this.boss.setRotation(this.terraChargeDir * 0.14);
+                    soundManager.playBossRoll();
+                    this.spawnDustBurst(this.boss.x, arena.floorY, 10, 0xd9a86c);
+                }
+            } else {
+                const chargeSpeed = 480 + (this.bossMaxHp - this.bossHp) * 55;
+                body.setVelocityX(this.terraChargeDir * chargeSpeed);
+                this.boss.setFlipX(this.terraChargeDir > 0);
+                this.boss.setRotation(this.terraChargeDir * 0.15);
+                const hitWallLine = this.terraChargeDir < 0 && this.boss.x <= arena.leftWallX + 76 || this.terraChargeDir > 0 && this.boss.x >= arena.rightWallX - 76;
+                const blockedByObstacle = this.terraChargeElapsed > 0.15 && (this.terraChargeDir > 0 && body.blocked.right || this.terraChargeDir < 0 && body.blocked.left);
+                if (hitWallLine || blockedByObstacle || this.bossTimer <= 0) {
+                    this.onTerraGeneralHitWall(this.terraChargeDir < 0 ? 'left' : 'right');
+                }
+            }
+        } else if (this.bossPhase === 'dizzy') {
+            body.setVelocityX(body.velocity.x * 0.88);
+            this.updateDizzyStars(this.boss.x, this.boss.y - 182);
+            if (!this.bossHasShownWeakHint) {
+                this.bossHintContainer.setVisible(true);
+            }
+            if (this.bossTimer <= 0) {
+                this.hideDizzyVisuals();
+                this.boss.setTexture('terra_general');
+                this.boss.setOrigin(0.5, 1);
+                this.boss.setScale(this.bossBaseScale);
+                this.boss.setRotation(0);
+                this.syncBossHitbox('normal');
+                this.enterTerraSpearVolley();
+            }
+        } else if (this.bossPhase === 'hurt') {
+            body.setVelocityX(0);
+            if (this.bossTimer <= 0) {
+                this.boss.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+                this.boss.setTexture('terra_general');
+                this.boss.setOrigin(0.5, 1);
+                this.boss.setScale(this.bossBaseScale);
+                this.boss.setRotation(0);
+                this.syncBossHitbox('normal');
+                this.enterTerraSpearVolley();
+            }
+        }
+    }
+    enterTerraSpearVolley() {
+        this.bossPhase = 'spear_volley';
+        this.terraShotsLeft = this.bossHp >= 3 ? 2 : 3;
+        this.terraShotCooldown = 0.36;
+        this.bossTimer = 3.8;
+        this.bossDir = this.hero.x < this.boss.x ? -1 : 1;
+        this.terraMoveDir = this.boss.x > this.level.boss.arena.leftWallX + 440 ? -1 : 1;
+        this.boss.setTexture('terra_general');
+        this.boss.setOrigin(0.5, 1);
+        this.boss.setScale(this.bossBaseScale);
+        this.boss.setFlipX(this.bossDir > 0);
+        this.boss.setRotation(0);
+        this.syncBossHitbox('normal');
+        soundManager.playSporeWarn();
+    }
+    enterTerraCharge() {
+        this.bossPhase = 'charge';
+        this.terraShotsLeft = 0;
+        this.terraChargeWinding = true;
+        this.terraChargeElapsed = 0;
+        this.terraChargeDir = this.hero.x < this.boss.x ? -1 : 1;
+        this.bossDir = this.terraChargeDir;
+        this.bossTimer = TERRA_CHARGE_WINDUP + 4.0;
+        const body = this.boss.body;
+        body.setVelocityX(0);
+        this.boss.setTexture('terra_general');
+        this.boss.setOrigin(0.5, 1);
+        this.boss.setScale(this.bossBaseScale);
+        this.boss.setFlipX(this.terraChargeDir > 0);
+        this.boss.setRotation(0);
+        this.syncBossHitbox('normal');
+        soundManager.playSporeWarn();
+    }
+    onTerraGeneralHitWall(side) {
+        if (this.level.boss.kind !== 'terra_general' || this.bossPhase !== 'charge' || this.terraChargeWinding) {
+            return;
+        }
+        if (side === 'left' && this.terraChargeDir > 0 || side === 'right' && this.terraChargeDir < 0) {
+            return;
+        }
+        const arena = this.level.boss.arena;
+        this.bossPhase = 'dizzy';
+        this.bossTimer = TERRA_DIZZY_SEC;
+        this.terraChargeWinding = false;
+        this.bossExclamation.setVisible(false);
+        const body = this.boss.body;
+        body.setVelocity(side === 'left' ? 115 : -115, -220);
+        this.boss.setTexture('terra_general_dizzy');
+        this.boss.setOrigin(0.5, 1);
+        this.boss.setScale(this.bossBaseScale * 1.055);
+        this.boss.setRotation(0);
+        this.boss.setFlipX(side === 'right');
+        this.boss.y = arena.floorY;
+        this.syncBossHitbox('dizzy');
+        soundManager.playBossCrash();
+        vibrate(30);
+        this.cameras.main.shake(220, 0.012);
+        this.spawnDustBurst(side === 'left' ? arena.leftWallX + 24 : arena.rightWallX - 24, arena.floorY - 48, 14, 0xe8c796);
+        this.spawnSparkleBurst(this.boss.x, this.boss.y - 120, 10, 0xffd24c);
+    }
+    spawnSpearProjectile(shotRemaining) {
+        const arena = this.level.boss.arena;
+        const totalShots = this.bossHp >= 3 ? 2 : 3;
+        const shotIndex = totalShots - shotRemaining;
+        const startX = this.boss.x + this.bossDir * 34;
+        const startY = this.boss.y - 142;
+        const spread = (shotIndex - (totalShots - 1) / 2) * 68;
+        const targetX = Phaser.Math.Clamp(this.hero.x + spread, arena.leftWallX + 48, arena.rightWallX - 48);
+        const vy0 = -500 - shotIndex % 3 * 34;
+        const grav = TERRA_SPEAR_GRAVITY;
+        const dy = Math.max(20, arena.floorY - startY);
+        const flightT = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * grav * dy)) / grav;
+        const vx = Phaser.Math.Clamp((targetX - startX) / Math.max(0.42, flightT), -540, 540);
+        const visual = this.add.image(startX, startY, 'p_spear').setOrigin(0.5).setScale(0.95).setRotation(Math.atan2(vy0, vx)).setDepth(15);
+        this.hudCam.ignore(visual);
+        this.spearProjectiles.push({
+            x: startX,
+            y: startY,
+            vx,
+            vy: vy0,
+            active: true,
+            visual,
+            trailTimer: 0
+        });
+        soundManager.playDash();
+        this.tweens.add({
+            targets: this.boss,
+            scaleX: this.bossBaseScale * 1.12,
+            scaleY: this.bossBaseScale * 0.90,
+            duration: 95,
+            yoyo: true
+        });
+    }
+    updateSpearProjectiles(dt) {
+        if (this.spearProjectiles.length === 0) return;
+        const arena = this.level.boss.arena;
+        const grav = TERRA_SPEAR_GRAVITY;
+        for(let i = this.spearProjectiles.length - 1; i >= 0; i--){
+            const proj = this.spearProjectiles[i];
+            if (!proj.active) continue;
+            proj.vy += grav * dt;
+            proj.x += proj.vx * dt;
+            proj.y += proj.vy * dt;
+            proj.visual.setPosition(proj.x, proj.y);
+            proj.visual.setRotation(Math.atan2(proj.vy, proj.vx));
+            proj.trailTimer += dt;
+            if (proj.trailTimer >= 0.06) {
+                proj.trailTimer = 0;
+                const p = this.add.image(proj.x, proj.y, 'p_circle').setTint(i % 2 === 0 ? 0xd9a441 : 0xe05246).setScale(0.28, 0.16).setRotation(Math.atan2(proj.vy, proj.vx)).setAlpha(0.72).setDepth(14);
+                this.hudCam.ignore(p);
+                this.tweens.add({
+                    targets: p,
+                    scaleX: 0.06,
+                    scaleY: 0.06,
+                    alpha: 0,
+                    duration: 180,
+                    onComplete: ()=>p.destroy()
+                });
+            }
+            if (this.bossActive && this.screenState === 'boss') {
+                const dist = Phaser.Math.Distance.Between(this.hero.x, this.hero.y - 38, proj.x, proj.y);
+                if (dist < 34) {
+                    this.damageHero(this.hero.x < proj.x ? -1 : 1);
+                    this.spawnDustBurst(proj.x, proj.y, 6, 0xd9a441);
+                    proj.visual.destroy();
+                    proj.active = false;
+                    this.spearProjectiles.splice(i, 1);
+                    continue;
+                }
+            }
+            if (proj.y >= arena.floorY - 8 || proj.x <= arena.leftWallX + 12 || proj.x >= arena.rightWallX - 12) {
+                this.spawnDustBurst(proj.x, Math.min(proj.y, arena.floorY), 6, 0xd9a86c);
+                proj.visual.destroy();
+                proj.active = false;
+                this.spearProjectiles.splice(i, 1);
+            }
+        }
+    }
+    clearSpearProjectiles() {
+        for (const proj of this.spearProjectiles){
+            if (proj.visual && proj.visual.active) {
+                proj.visual.destroy();
+            }
+        }
+        this.spearProjectiles = [];
+    }
     updateHedgehogBoss(dt) {
         const arena = this.level.boss.arena;
         const isCone = this.level.boss.kind === 'cone';
@@ -11895,6 +13054,10 @@ class GameScene extends Phaser.Scene {
     }
     onBossHitWall(side) {
         const kind = this.level.boss.kind;
+        if (kind === 'terra_general' && this.bossPhase === 'charge' && !this.terraChargeWinding) {
+            this.onTerraGeneralHitWall(side);
+            return;
+        }
         if (kind !== 'hedgehog' && kind !== 'cone' || this.bossPhase !== 'rolling') return;
         if (side === 'left' && this.bossDir > 0 || side === 'right' && this.bossDir < 0) return;
         const isCone = kind === 'cone';
@@ -12363,6 +13526,20 @@ class GameScene extends Phaser.Scene {
             }
             return;
         }
+        if (kind === 'terra_general') {
+            if (this.bossPhase === 'dizzy') {
+                const heroFeetY = heroBody.bottom;
+                const bossMidY = bossBody.top + bossBody.height * 0.65;
+                if (heroBody.velocity.y >= -40 && heroFeetY <= bossMidY + 28) {
+                    this.stompBoss();
+                }
+                return;
+            }
+            if (this.bossPhase === 'spear_volley' || this.bossPhase === 'charge') {
+                this.damageHero(this.hero.x < this.boss.x ? -1 : 1);
+            }
+            return;
+        }
         if (kind === 'witch') {
             const heroFeetY = heroBody.bottom;
             const hatCutoffY = bossBody.top + bossBody.height * 0.56;
@@ -12431,13 +13608,15 @@ class GameScene extends Phaser.Scene {
         } else if (bossCfg.kind === 'iceking') {
             this.clearSnowballProjectiles();
             this.clearIceKingShield();
+        } else if (bossCfg.kind === 'terra_general') {
+            this.clearSpearProjectiles();
         }
         if (this.bossHp <= 0) {
             this.defeatBoss();
         } else {
             this.bossPhase = 'hurt';
             this.bossTimer = bossCfg.kind === 'witch' ? 0.85 : 0.72;
-            const hitTitle = bossCfg.kind === 'witch' ? `蘑菇帽被踩扁！还差 ${this.bossHp} 下！` : bossCfg.kind === 'hotpot' ? `锅盖被踩翻啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'bianlian' ? `面具被踩飞啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'lotusking' ? `莲花冠被踩扁啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'iceking' ? `冰冠被踩歪啦！还差 ${this.bossHp} 下！` : `漂亮！还差 ${this.bossHp} 下！`;
+            const hitTitle = bossCfg.kind === 'witch' ? `蘑菇帽被踩扁！还差 ${this.bossHp} 下！` : bossCfg.kind === 'hotpot' ? `锅盖被踩翻啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'bianlian' ? `面具被踩飞啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'lotusking' ? `莲花冠被踩扁啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'iceking' ? `冰冠被踩歪啦！还差 ${this.bossHp} 下！` : bossCfg.kind === 'terra_general' ? `陶甲震裂啦！还差 ${this.bossHp} 下！` : `漂亮！还差 ${this.bossHp} 下！`;
             this.showToast(hitTitle, bossCfg.hitToastSub, 2.2, 0xe86c1a);
         }
         this.syncStateSnapshot();
@@ -12453,6 +13632,7 @@ class GameScene extends Phaser.Scene {
         this.clearPetalProjectiles();
         this.clearSnowballProjectiles();
         this.clearIceKingShield();
+        this.clearSpearProjectiles();
         this.clearFireballs();
         this.clearBurrowWarning();
         this.clearTailSwipeVisual();
@@ -12481,6 +13661,7 @@ class GameScene extends Phaser.Scene {
         this.screenState = 'victory';
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.magnetActive = false;
         this.setTouchControlsVisible(false);
         this.touchLeft = false;
         this.touchRight = false;
@@ -12556,6 +13737,7 @@ class GameScene extends Phaser.Scene {
         if (this.invulnTimer > 0 || this.screenState === 'gameover') return;
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.magnetActive = false;
         this.heroHp = Math.max(0, this.heroHp - 1);
         this.updateHpHud();
         this.invulnTimer = 1.45;
@@ -12575,6 +13757,7 @@ class GameScene extends Phaser.Scene {
         if (this.screenState === 'gameover') return;
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.magnetActive = false;
         this.heroHp = Math.max(0, this.heroHp - 1);
         this.updateHpHud();
         if (this.heroHp <= 0) {
@@ -12602,6 +13785,7 @@ class GameScene extends Phaser.Scene {
         this.screenState = 'gameover';
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.magnetActive = false;
         this.setTouchControlsVisible(false);
         this.touchLeft = false;
         this.touchRight = false;
@@ -12669,6 +13853,7 @@ class GameScene extends Phaser.Scene {
         const bossCfg = this.level.boss;
         this.endDashIfActive();
         this.endGlideIfActive();
+        this.magnetActive = false;
         this.updateHpHud();
         this.invulnTimer = 1.2;
         this.hurtLockTimer = 0;
@@ -12717,6 +13902,7 @@ class GameScene extends Phaser.Scene {
             this.clearPetalProjectiles();
             this.clearSnowballProjectiles();
             this.clearIceKingShield();
+            this.clearSpearProjectiles();
             this.hotpotJumpAirborne = false;
             this.hotpotJumpsLeft = 0;
             this.hotpotOilShotsLeft = 0;
@@ -12727,6 +13913,12 @@ class GameScene extends Phaser.Scene {
             this.iceKingShotsLeft = 0;
             this.iceKingShotCooldown = 0;
             this.iceKingShieldHits = 0;
+            this.terraShotsLeft = 0;
+            this.terraShotCooldown = 0;
+            this.terraMoveDir = -1;
+            this.terraChargeWinding = false;
+            this.terraChargeDir = -1;
+            this.terraChargeElapsed = 0;
             this.clearBurrowWarning();
             this.clearTailSwipeVisual();
             this.bossExclamation.setVisible(false);
@@ -13236,6 +14428,8 @@ class GameScene extends Phaser.Scene {
                 hasDash: this.hasDash,
                 hasGlide: this.hasGlide,
                 hasFireball: this.hasFireball,
+                hasMagnet: this.hasMagnet,
+                magnetActive: this.magnetActive,
                 hasTreasure: this.hasTreasure,
                 activeSkill: this.activeSkill,
                 isDashing: this.isDashing,
@@ -13262,6 +14456,7 @@ class GameScene extends Phaser.Scene {
 }
 
 exports.GameScene = GameScene;
+
 //# sourceURL=src/scenes/GameScene.ts
     },
     "src/main.ts": function(exports, module, __require) {
@@ -13418,6 +14613,7 @@ window.game = {
         return safe;
     }
 };
+
 //# sourceURL=src/main.ts
     },
   };

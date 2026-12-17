@@ -220,6 +220,11 @@ function vibrate(ms) {
     } catch  {}
 }
 
+exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
+exports.SCOOTER_UNLOCKED_KEY = SCOOTER_UNLOCKED_KEY;
+exports.SCOOTER_TIER_KEY = SCOOTER_TIER_KEY;
+exports.SEASON1_CLEAR_KEY = SEASON1_CLEAR_KEY;
+exports.SKILL_CHOICE_KEY = SKILL_CHOICE_KEY;
 exports.parseScooterTier = parseScooterTier;
 exports.parseSkillChoice = parseSkillChoice;
 exports.saveValue = saveValue;
@@ -239,11 +244,6 @@ exports.getSkillChoiceSync = getSkillChoiceSync;
 exports.saveSkillChoice = saveSkillChoice;
 exports.loadSkillChoice = loadSkillChoice;
 exports.vibrate = vibrate;
-exports.POINTS_STORAGE_KEY = POINTS_STORAGE_KEY;
-exports.SCOOTER_UNLOCKED_KEY = SCOOTER_UNLOCKED_KEY;
-exports.SCOOTER_TIER_KEY = SCOOTER_TIER_KEY;
-exports.SEASON1_CLEAR_KEY = SEASON1_CLEAR_KEY;
-exports.SKILL_CHOICE_KEY = SKILL_CHOICE_KEY;
 //# sourceURL=src/platform.ts
     },
     "src/stateBridge.ts": function(exports, module, __require) {
@@ -578,7 +578,11 @@ function updateGlobalState(partial) {
     Object.assign(sharedGameState, partial);
 }
 
+exports.INITIAL_LIVES = INITIAL_LIVES;
+exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
+exports.SCOOTER_NAMES = SCOOTER_NAMES;
 exports.getScooterName = getScooterName;
+exports.sharedGameState = sharedGameState;
 exports.onPointsChanged = onPointsChanged;
 exports.initPersistentPoints = initPersistentPoints;
 exports.getPersistentPoints = getPersistentPoints;
@@ -601,10 +605,6 @@ exports.setSkillChoice = setSkillChoice;
 exports.syncAudioState = syncAudioState;
 exports.setGlobalScreen = setGlobalScreen;
 exports.updateGlobalState = updateGlobalState;
-exports.INITIAL_LIVES = INITIAL_LIVES;
-exports.CONTINUE_POINTS_COST = CONTINUE_POINTS_COST;
-exports.SCOOTER_NAMES = SCOOTER_NAMES;
-exports.sharedGameState = sharedGameState;
 //# sourceURL=src/stateBridge.ts
     },
     "src/audio.ts": function(exports, module, __require) {
@@ -4168,7 +4168,7 @@ const LEVELS = [
                 height: 42
             },
             {
-                x: 6530,
+                x: 6860,
                 y: 665,
                 width: 150,
                 height: 34
@@ -4180,7 +4180,7 @@ const LEVELS = [
                 height: 42
             },
             {
-                x: 7260,
+                x: 7540,
                 y: 665,
                 width: 150,
                 height: 34
@@ -4192,7 +4192,7 @@ const LEVELS = [
                 height: 42
             },
             {
-                x: 7940,
+                x: 8240,
                 y: 655,
                 width: 150,
                 height: 34
@@ -4204,7 +4204,7 @@ const LEVELS = [
                 height: 42
             },
             {
-                x: 8640,
+                x: 8940,
                 y: 650,
                 width: 150,
                 height: 34
@@ -4217,9 +4217,9 @@ const LEVELS = [
             },
             {
                 x: 9420,
-                y: 670,
+                y: 700,
                 width: 160,
-                height: 75
+                height: 45
             },
             {
                 x: 9580,
@@ -6787,7 +6787,7 @@ const LEVELS = [
             },
             {
                 x: 4540,
-                y: 610,
+                y: 615,
                 width: 240,
                 height: 38
             },
@@ -7377,7 +7377,6 @@ function getLevelConfig(index) {
     return LEVELS[clamped];
 }
 
-exports.getLevelConfig = getLevelConfig;
 exports.WORLD_WIDTH = WORLD_WIDTH;
 exports.WORLD_HEIGHT = WORLD_HEIGHT;
 exports.DEATH_Y = DEATH_Y;
@@ -7394,6 +7393,7 @@ exports.LEVEL_CHECKPOINTS = LEVEL_CHECKPOINTS;
 exports.LEVEL_PROPS = LEVEL_PROPS;
 exports.LEVEL1_COINS = LEVEL1_COINS;
 exports.LEVELS = LEVELS;
+exports.getLevelConfig = getLevelConfig;
 //# sourceURL=src/levelData.ts
     },
     "src/scenes/BootScene.ts": function(exports, module, __require) {
@@ -16284,7 +16284,6 @@ window.game = {
         return safe;
     }
 };
-
 //# sourceURL=src/main.ts
     },
   };
